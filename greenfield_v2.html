@@ -540,19 +540,31 @@ textarea.fi{resize:vertical;min-height:65px;}
 
       <!-- ROLES -->
       <div class="cfg-pg" id="cfg-roles">
-        <div class="sh"><div><div class="sh-t">Roles y permisos</div><div class="sh-d">Marcá los permisos de cada rol. Los cambios se aplican en tiempo real.</div></div>
-          <button class="btn bp bs" onclick="saveRoles()">💾 Guardar cambios</button>
+        <div class="sh">
+          <div><div class="sh-t">Roles y permisos</div><div class="sh-d">Creá y editá roles. Cada rol define qué módulos puede ver y qué acciones puede realizar.</div></div>
+          <div style="display:flex;gap:8px;">
+            <button class="btn bp bs" onclick="abrirNuevoRolModal()">➕ Nuevo rol</button>
+            <button class="btn bp bs" onclick="saveRolesPermisos()">💾 Guardar permisos</button>
+          </div>
         </div>
+        <!-- Lista de roles configurados -->
+        <div id="roles-cards-list" style="margin-bottom:16px;"></div>
+        <!-- Tabla de permisos dinámica -->
         <div class="card" style="overflow-x:auto;">
-          <table>
-            <thead><tr>
-              <th>Permiso / Módulo</th>
-              <th style="text-align:center;min-width:90px;">Técnico</th>
-              <th style="text-align:center;min-width:100px;">Coordinador</th>
-              <th style="text-align:center;min-width:90px;">Gerente</th>
-            </tr></thead>
+          <table id="roles-permisos-table">
+            <thead id="roles-thead"></thead>
             <tbody id="roles-tbody"></tbody>
           </table>
+        </div>
+        <!-- Tabla de acceso a módulos -->
+        <div style="margin-top:16px;">
+          <div class="sh"><div class="sh-t" style="font-size:14px;">Acceso a módulos</div><div class="sh-d">Marcá qué páginas/módulos puede ver cada rol.</div></div>
+          <div class="card" style="overflow-x:auto;">
+            <table id="roles-modulos-table">
+              <thead id="roles-modulos-thead"></thead>
+              <tbody id="roles-modulos-tbody"></tbody>
+            </table>
+          </div>
         </div>
       </div>
 
@@ -836,6 +848,32 @@ textarea.fi{resize:vertical;min-height:65px;}
     <div class="mf">
       <button class="btn bo" onclick="closeMo('mo-user');document.getElementById('mu-id').value=''">Cancelar</button>
       <button class="btn bp" onclick="saveUser()">Guardar usuario</button>
+    </div>
+  </div>
+</div>
+
+<!-- MODAL NUEVO/EDITAR ROL -->
+<div class="mo" id="mo-rol-nuevo" onclick="if(event.target===this)closeMo('mo-rol-nuevo')">
+  <div class="mb" style="max-width:480px;">
+    <div class="mh"><div class="mt2" id="mo-rol-title">Nuevo rol</div><button class="mc" onclick="closeMo('mo-rol-nuevo')">✕</button></div>
+    <div class="mbody">
+      <input type="hidden" id="mr-id">
+      <div class="fg">
+        <div class="fgrp fgr"><label class="fl">Nombre del rol <span class="req">*</span></label><input class="fi" type="text" id="mr-label" placeholder="Ej: Asistente de campo"></div>
+        <div class="fgrp fgr"><label class="fl">ID interno (sin espacios) <span class="req">*</span></label><input class="fi" type="text" id="mr-id-nuevo" placeholder="Ej: asist_campo" oninput="this.value=this.value.replace(/[^a-z0-9_]/g,'')"></div>
+        <div class="fgrp fgr"><label class="fl">Ícono (emoji)</label><input class="fi" type="text" id="mr-icon" placeholder="🌱" maxlength="4" style="width:80px;"></div>
+        <div class="fgrp fgr"><label class="fl">Color de identificación</label><input class="fi" type="color" id="mr-color" value="#1565c0" style="width:80px;height:36px;padding:2px;"></div>
+        <div class="fgrp" style="grid-column:1/-1;">
+          <label class="fl">¿Tiene acceso administrativo completo?</label>
+          <label style="display:flex;align-items:center;gap:8px;margin-top:4px;font-size:13px;cursor:pointer;">
+            <input type="checkbox" id="mr-admin"> Sí — puede ver todos los módulos y aprobar protocolos
+          </label>
+        </div>
+      </div>
+    </div>
+    <div class="mf">
+      <button class="btn bo" onclick="closeMo('mo-rol-nuevo')">Cancelar</button>
+      <button class="btn bp" onclick="saveNuevoRol()">Guardar rol</button>
     </div>
   </div>
 </div>
@@ -1191,7 +1229,7 @@ function goTo(page) {
   if (page === 'estadisticas') renderEstadisticas();
   if (page === 'resultados') renderResultados(selectedProto);
   if (page === 'informes') renderInformes();
-  if (page === 'configuracion') { renderCentersConfig(); renderVarsList(); renderPluvList(); renderUsersList(); renderCatList(); renderCultivosList(); renderTiposList(); renderRolesTable(); renderMedidasList(); }
+  if (page === 'configuracion') { renderCentersConfig(); renderVarsList(); renderPluvList(); renderUsersList(); renderCatList(); renderCultivosList(); renderTiposList(); renderRolesSection(); renderMedidasList(); }
 
   // Scroll to top
   document.querySelector('.cnt').scrollTop = 0;
@@ -1542,7 +1580,7 @@ function showCfg(id, btn) {
   if (id === 'cat') renderCatList();
   if (id === 'cultivos') renderCultivosList();
   if (id === 'tipos') renderTiposList();
-  if (id === 'roles') renderRolesTable();
+  if (id === 'roles') renderRolesSection();
   if (id === 'medidas') renderMedidasList();
 }
 
@@ -1592,28 +1630,62 @@ function closeDP() {
 let currentUser = null; // objeto de USUARIOS
 let currentRol  = 'ger'; // 'ger' | 'coord_gen' | 'tec'
 
-// Roles del sistema
-const ROLES_DEF = {
-  ger:       { label:'Gerente',               color:'var(--gm)',  icon:'👔', accessAll:true  },
-  coord_gen: { label:'Coordinador General',   color:'#43a047',    icon:'📋', accessAll:true  },
-  tec:       { label:'Técnico de campo',      color:'var(--sky)', icon:'🌿', accessAll:false },
-};
+// ===================== ROLES DINÁMICOS =====================
+// Roles parametrizables — se persisten en localStorage junto al resto de datos.
+// La app arranca con 3 roles base que el usuario puede modificar o eliminar.
+// Cada rol tiene: id, label, color, icon, pages[] (páginas accesibles), sidebar[] (ítems visibles)
+const ALL_PAGES = ['dashboard','campanias','centers','protocolos','detalle-protocolo','protocolo-form',
+                   'evaluaciones','parcelas','lluvias','resultados','estadisticas','informes','configuracion'];
+const ALL_SIDEBAR = ['dashboard','campanias','centers','protocolos','evaluaciones','parcelas','lluvias',
+                     'resultados','estadisticas','informes','configuracion'];
 
-// Páginas accesibles por rol
-const ROL_ACCESS = {
-  ger:       ['dashboard','campanias','centers','protocolos','detalle-protocolo','protocolo-form',
-              'evaluaciones','parcelas','lluvias','resultados','estadisticas','informes','configuracion'],
-  coord_gen: ['dashboard','campanias','centers','protocolos','detalle-protocolo','protocolo-form',
-              'evaluaciones','parcelas','lluvias','resultados','estadisticas','informes','configuracion'],
-  tec:       ['evaluaciones','parcelas','lluvias'],
-};
-const ROL_SIDEBAR = {
-  ger:       ['dashboard','campanias','centers','protocolos','evaluaciones','parcelas','lluvias',
-              'resultados','estadisticas','informes','configuracion'],
-  coord_gen: ['dashboard','campanias','centers','protocolos','evaluaciones','parcelas','lluvias',
-              'resultados','estadisticas','informes','configuracion'],
-  tec:       ['evaluaciones','parcelas','lluvias'],
-};
+// Estructura dinámica de roles — se carga desde localStorage o se inicializa con defaults
+let ROLES_DATA = [
+  {
+    id:'ger', label:'Gerente', color:'var(--gm)', icon:'👔',
+    pages: [...ALL_PAGES],
+    sidebar: [...ALL_SIDEBAR],
+    esAdmin: true,
+  },
+  {
+    id:'coord_gen', label:'Coordinador General', color:'#43a047', icon:'📋',
+    pages: [...ALL_PAGES],
+    sidebar: [...ALL_SIDEBAR],
+    esAdmin: false,
+  },
+  {
+    id:'tec', label:'Técnico de campo', color:'var(--sky)', icon:'🌿',
+    pages: ['evaluaciones','parcelas','lluvias'],
+    sidebar: ['evaluaciones','parcelas','lluvias'],
+    esAdmin: false,
+  },
+];
+
+// Compatibilidad: objeto ROLES_DEF derivado dinámicamente de ROLES_DATA
+function getRolesDef() {
+  const def = {};
+  ROLES_DATA.forEach(r => {
+    def[r.id] = { label:r.label, color:r.color, icon:r.icon, accessAll:r.esAdmin };
+  });
+  return def;
+}
+// Alias para código legacy
+let ROLES_DEF = {};
+function refreshRolesDef() { ROLES_DEF = getRolesDef(); }
+
+// Páginas accesibles y sidebar por rol — derivados dinámicamente
+function getRolAccess(rol) {
+  const r = ROLES_DATA.find(x => x.id === rol);
+  return r ? r.pages : [];
+}
+function getRolSidebar(rol) {
+  const r = ROLES_DATA.find(x => x.id === rol);
+  return r ? r.sidebar : [];
+}
+
+// Compatibilidad: proxies para código legacy que usa ROL_ACCESS[rol] y ROL_SIDEBAR[rol]
+const ROL_ACCESS = new Proxy({}, { get: (_, rol) => getRolAccess(rol) });
+const ROL_SIDEBAR = new Proxy({}, { get: (_, rol) => getRolSidebar(rol) });
 
 // Devuelve los centers a los que el usuario actual tiene acceso
 function getUserCenters() {
@@ -1686,6 +1758,7 @@ function applySession() {
     av.style.background = ROLES_DEF[rol]?.color || 'var(--gm)';
   }
   if (uname) uname.textContent = u ? u.nombre : 'Sin sesión';
+  refreshRolesDef();
   if (urole) urole.textContent = u
     ? (ROLES_DEF[rol]?.label || rol) + (rol==='tec' && u.centers?.length ? ' · '+u.centers.map(c=>c==='SP'?'SP':'SI').join('/') : '')
     : '';
@@ -2995,7 +3068,10 @@ function renderNivel3(proto, container) {
         <div class="sh-t">${done?'Ver / Editar':'Registrar'} — ${parcelaCode} · ${bucket.modo} ${bucket.valor}</div>
         <div class="sh-d">${proto.nombre} · Bloque ${bloque} · <span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${TRAT_FILLS[ti]||'#aaa'};margin-right:3px;"></span>${trat.label||''} ${trat.nombre||''}</div>
       </div>
-      <button class="btn bo" onclick="evalContext={protoId:'${proto.id}',varDDS:'${varDDS}'};goTo('evaluaciones')">← Volver a unidades experimentales</button>
+      <div style="display:flex;gap:7px;flex-wrap:wrap;">
+        <button class="btn bo" onclick="imprimirEvaluacionIndividual('${proto.id}','${evalKey}','${parcKey}')">📄 PDF esta evaluación</button>
+        <button class="btn bo" onclick="evalContext={protoId:'${proto.id}',varDDS:'${varDDS}'};goTo('evaluaciones')">← Volver a unidades experimentales</button>
+      </div>
     </div>
 
     ${done?`<div style="background:var(--gl);border:1px solid var(--gb);border-radius:8px;padding:10px 14px;margin-bottom:14px;font-size:13px;color:var(--gm);display:flex;gap:10px;align-items:center;"><span>✓</span> Esta unidad experimental ya tiene datos para ${bucket.modo} ${bucket.valor}. Podés editar los valores abajo.</div>`:''}
@@ -3799,7 +3875,8 @@ function renderDetalleProtocolo() {
         <button class="btn bo" onclick="irEvalProtocolo('${p.id}')">📋 Evaluaciones</button>
         <button class="btn bo" onclick="if(selectedProto?.estado==='aprobado'){goTo('parcelas')}else{toast('🔒 El protocolo debe estar aprobado para ver el croquis de evaluación')}">📍 Croquis</button>
         <button class="btn bp" onclick="goTo('resultados')">📈 Resultados</button>
-        <button class="btn bo" onclick="imprimirProtocolo()">🖨️ PDF / Imprimir</button>
+        <button class="btn bo" onclick="imprimirProtocolo()">📄 PDF Protocolo</button>
+        <button class="btn bo" onclick="imprimirEvaluaciones('${p.id}')">📋 PDF Evaluaciones</button>
         <button class="btn bo" onclick="goTo('protocolos')">← Volver</button>
       </div>
     </div>
@@ -4050,12 +4127,25 @@ function renderEstadisticas() {
   const el = document.getElementById('estadisticas-content');
   if (!el) return;
 
+  // Panel informativo sobre qué muestra esta sección
+  const infoPanel = `<div style="background:#e8f5e9;border:1px solid #a5d6a7;border-radius:9px;padding:12px 16px;margin-bottom:16px;display:flex;gap:12px;align-items:flex-start;">
+    <span style="font-size:20px;flex-shrink:0;">ℹ️</span>
+    <div style="font-size:12.5px;color:#1b5e20;line-height:1.6;">
+      <strong>¿Qué muestra esta sección?</strong><br>
+      Esta pantalla resume el avance <em>global</em> de todos los protocolos <strong>aprobados</strong> de la campaña activa.
+      Muestra: avance de evaluaciones (parcelas evaluadas vs. total), distribución por Center y tipo de ensayo, y un ranking de los
+      5 mejores protocolos por rendimiento (kg/ha registrado en la última evaluación). Los datos se actualizan en tiempo real
+      cada vez que se guarda una evaluación.
+    </div>
+  </div>`;
+
   const aprobados = PROTOS.filter(p=>p.estado==='aprobado');
   const conRend = aprobados.filter(p=>p.rendimientos&&p.rendimientos.length>0);
 
   if (aprobados.length === 0) {
     el.innerHTML = `
       <div class="sh"><div class="sh-t">Estadísticas</div></div>
+      ${infoPanel}
       <div class="card card-pad" style="text-align:center;padding:48px;">
         <div style="font-size:36px;margin-bottom:14px;">📉</div>
         <div style="font-size:16px;font-weight:600;color:var(--gd);margin-bottom:8px;">Sin datos aún</div>
@@ -4089,6 +4179,7 @@ function renderEstadisticas() {
       <div><div class="sh-t">Estadísticas — ${CAMPS[campActual]?.nombre||'Campaña activa'}</div></div>
       <button class="btn bo bs" onclick="toast('Generando reporte...')">📄 Exportar reporte</button>
     </div>
+    ${infoPanel}
     <div class="stats g4" style="margin-bottom:18px;">
       <div class="stat sg"><div class="sn">${aprobados.length}</div><div class="sl">Protocolos activos</div></div>
       <div class="stat so"><div class="sn">${conRend.length}</div><div class="sl">Con resultados de rendimiento</div></div>
@@ -5534,43 +5625,238 @@ function editTipo(id) {
   openMo('mo-tipo');
 }
 
-// ===================== ROLES EDITABLES =====================
-const PERMISOS = [
-  { id:'ver_protocolos',   label:'Ver protocolos',                  tec:true,  coord:true,  ger:true  },
-  { id:'crear_protocolos', label:'Crear / editar protocolos',        tec:false, coord:true,  ger:true  },
-  { id:'aprobar_proto',    label:'Aprobar protocolos',               tec:false, coord:false, ger:true  },
-  { id:'registrar_eval',   label:'Registrar evaluaciones',           tec:true,  coord:true,  ger:false },
-  { id:'ver_resultados',   label:'Ver resultados y estadísticas',    tec:false, coord:true,  ger:true  },
-  { id:'ver_roi',          label:'Ver análisis ROI / económico',     tec:false, coord:true,  ger:true  },
-  { id:'generar_informes', label:'Generar informes',                 tec:false, coord:true,  ger:true  },
-  { id:'lluvia',           label:'Registrar lluvias',                tec:true,  coord:true,  ger:true  },
-  { id:'configuracion',    label:'Acceder a Configuración',          tec:false, coord:false, ger:true  },
-  { id:'usuarios',         label:'Gestionar usuarios',               tec:false, coord:false, ger:true  },
-  { id:'catalogo',         label:'Editar catálogo de productos',     tec:false, coord:true,  ger:true  },
-  { id:'variables',        label:'Editar variables de evaluación',   tec:false, coord:false, ger:true  },
-  { id:'campanias',        label:'Gestionar campañas',               tec:false, coord:false, ger:true  },
+// ===================== ROLES EDITABLES (DINÁMICOS) =====================
+// Permisos funcionales — dinámicamente columneados por ROLES_DATA
+const PERMISOS_DEF = [
+  { id:'ver_protocolos',   label:'Ver protocolos',               defaults:{ ger:true,  coord_gen:true,  tec:true  } },
+  { id:'crear_protocolos', label:'Crear / editar protocolos',    defaults:{ ger:true,  coord_gen:true,  tec:false } },
+  { id:'aprobar_proto',    label:'Aprobar protocolos',           defaults:{ ger:true,  coord_gen:false, tec:false } },
+  { id:'registrar_eval',   label:'Registrar evaluaciones',       defaults:{ ger:false, coord_gen:true,  tec:true  } },
+  { id:'ver_resultados',   label:'Ver resultados y estadísticas',defaults:{ ger:true,  coord_gen:true,  tec:false } },
+  { id:'ver_roi',          label:'Ver análisis ROI / económico', defaults:{ ger:true,  coord_gen:true,  tec:false } },
+  { id:'generar_informes', label:'Generar informes',             defaults:{ ger:true,  coord_gen:true,  tec:false } },
+  { id:'lluvia',           label:'Registrar lluvias',            defaults:{ ger:true,  coord_gen:true,  tec:true  } },
+  { id:'configuracion',    label:'Acceder a Configuración',      defaults:{ ger:true,  coord_gen:false, tec:false } },
+  { id:'usuarios',         label:'Gestionar usuarios',           defaults:{ ger:true,  coord_gen:false, tec:false } },
+  { id:'catalogo',         label:'Editar catálogo de productos', defaults:{ ger:true,  coord_gen:true,  tec:false } },
+  { id:'variables',        label:'Editar variables',             defaults:{ ger:true,  coord_gen:false, tec:false } },
+  { id:'campanias',        label:'Gestionar campañas',           defaults:{ ger:true,  coord_gen:false, tec:false } },
 ];
 
+// Estado dinámico de permisos: { permiso_id: { rol_id: bool } }
+let PERMISOS_STATE = {};
+function initPermisosState() {
+  PERMISOS_DEF.forEach(p => {
+    if (!PERMISOS_STATE[p.id]) {
+      PERMISOS_STATE[p.id] = {};
+      ROLES_DATA.forEach(r => {
+        // Usar defaults si existe para el rol, sino false para roles nuevos
+        PERMISOS_STATE[p.id][r.id] = (p.defaults[r.id] !== undefined) ? p.defaults[r.id] : false;
+      });
+    } else {
+      // Asegurar que roles nuevos tengan entrada
+      ROLES_DATA.forEach(r => {
+        if (PERMISOS_STATE[p.id][r.id] === undefined) PERMISOS_STATE[p.id][r.id] = false;
+      });
+    }
+  });
+}
+
+// Verificar permiso del usuario actual
+function tienePermiso(permisoId) {
+  if (!currentUser) return false;
+  const rol = currentUser.rol;
+  const rolObj = ROLES_DATA.find(r => r.id === rol);
+  if (rolObj?.esAdmin) return true;
+  return PERMISOS_STATE[permisoId]?.[rol] || false;
+}
+
+// Mapeo de módulos a etiquetas legibles
+const MODULO_LABELS = {
+  'dashboard':'Dashboard', 'campanias':'Campañas', 'centers':'Centers',
+  'protocolos':'Protocolos', 'detalle-protocolo':'Detalle protocolo',
+  'protocolo-form':'Formulario protocolo', 'evaluaciones':'Evaluaciones',
+  'parcelas':'Parcelas', 'lluvias':'Lluvias', 'resultados':'Resultados',
+  'estadisticas':'Estadísticas', 'informes':'Informes', 'configuracion':'Configuración',
+};
+
+function renderRolesSection() {
+  refreshRolesDef();
+  initPermisosState();
+  renderRolesCards();
+  renderRolesTable();
+  renderRolesModulos();
+  renderUserRolSelect(); // actualiza el select de roles en el modal de usuario
+}
+
+function renderRolesCards() {
+  const el = document.getElementById('roles-cards-list');
+  if (!el) return;
+  el.innerHTML = `<div style="display:flex;flex-wrap:wrap;gap:10px;margin-bottom:4px;">` +
+    ROLES_DATA.map(r => `
+    <div style="display:flex;align-items:center;gap:10px;background:var(--gp);border:1.5px solid var(--bd);border-radius:10px;padding:10px 14px;min-width:200px;">
+      <div style="width:36px;height:36px;border-radius:50%;background:${r.color};display:flex;align-items:center;justify-content:center;font-size:18px;flex-shrink:0;">${r.icon}</div>
+      <div style="flex:1;min-width:0;">
+        <div style="font-weight:700;font-size:13px;">${r.label}</div>
+        <div style="font-size:11px;color:var(--tl);">ID: ${r.id}${r.esAdmin?' · Admin':''}</div>
+      </div>
+      <div style="display:flex;gap:4px;">
+        <button class="btn bo" style="padding:4px 8px;font-size:11px;" onclick="editarRol('${r.id}')">✏️</button>
+        ${ROLES_DATA.length > 1 ? `<button class="btn bd2" style="padding:4px 8px;font-size:11px;" onclick="eliminarRol('${r.id}')">🗑</button>` : ''}
+      </div>
+    </div>`).join('') + `</div>`;
+}
+
 function renderRolesTable() {
+  const thead = document.getElementById('roles-thead');
   const tbody = document.getElementById('roles-tbody');
-  if (!tbody) return;
-  tbody.innerHTML = PERMISOS.map(p => `
+  if (!thead || !tbody) return;
+  // Cabecera dinámica
+  thead.innerHTML = `<tr>
+    <th style="min-width:200px;">Permiso / Acción</th>
+    ${ROLES_DATA.map(r => `<th style="text-align:center;min-width:100px;">${r.icon} ${r.label}</th>`).join('')}
+  </tr>`;
+  // Filas dinámicas
+  tbody.innerHTML = PERMISOS_DEF.map(p => `
     <tr>
       <td style="font-weight:500;">${p.label}</td>
-      <td style="text-align:center;"><input type="checkbox" id="rol-tec-${p.id}" ${p.tec?'checked':''}></td>
-      <td style="text-align:center;"><input type="checkbox" id="rol-coord-${p.id}" ${p.coord?'checked':''}></td>
-      <td style="text-align:center;"><input type="checkbox" id="rol-ger-${p.id}" ${p.ger?'checked':''}></td>
+      ${ROLES_DATA.map(r => `
+        <td style="text-align:center;">
+          ${r.esAdmin
+            ? `<input type="checkbox" checked disabled title="Rol administrador — acceso completo">`
+            : `<input type="checkbox" id="perm-${r.id}-${p.id}" ${PERMISOS_STATE[p.id]?.[r.id] ? 'checked' : ''}>`
+          }
+        </td>`).join('')}
     </tr>`).join('');
 }
 
-function saveRoles() {
-  PERMISOS.forEach(p => {
-    p.tec   = document.getElementById('rol-tec-'+p.id)?.checked   || false;
-    p.coord = document.getElementById('rol-coord-'+p.id)?.checked || false;
-    p.ger   = document.getElementById('rol-ger-'+p.id)?.checked   || false;
-  });
-  toast('✓ Permisos guardados correctamente');
+function renderRolesModulos() {
+  const thead = document.getElementById('roles-modulos-thead');
+  const tbody = document.getElementById('roles-modulos-tbody');
+  if (!thead || !tbody) return;
+  const MODULOS_SIDEBAR = ALL_SIDEBAR; // módulos que aparecen en sidebar
+  thead.innerHTML = `<tr>
+    <th style="min-width:180px;">Módulo</th>
+    ${ROLES_DATA.map(r => `<th style="text-align:center;min-width:100px;">${r.icon} ${r.label}</th>`).join('')}
+  </tr>`;
+  tbody.innerHTML = MODULOS_SIDEBAR.map(mod => `
+    <tr>
+      <td style="font-weight:500;">${MODULO_LABELS[mod] || mod}</td>
+      ${ROLES_DATA.map(r => `
+        <td style="text-align:center;">
+          ${r.esAdmin
+            ? `<input type="checkbox" checked disabled>`
+            : `<input type="checkbox" id="mod-${r.id}-${mod}" ${r.sidebar?.includes(mod) ? 'checked' : ''}>`
+          }
+        </td>`).join('')}
+    </tr>`).join('');
 }
+
+function saveRolesPermisos() {
+  // Guardar permisos funcionales
+  PERMISOS_DEF.forEach(p => {
+    ROLES_DATA.forEach(r => {
+      if (!r.esAdmin) {
+        const el = document.getElementById(`perm-${r.id}-${p.id}`);
+        if (el) PERMISOS_STATE[p.id][r.id] = el.checked;
+      }
+    });
+  });
+  // Guardar acceso a módulos
+  ROLES_DATA.forEach(r => {
+    if (!r.esAdmin) {
+      r.sidebar = ALL_SIDEBAR.filter(mod => {
+        const el = document.getElementById(`mod-${r.id}-${mod}`);
+        return el ? el.checked : r.sidebar.includes(mod);
+      });
+      // pages incluye todas las páginas que tienen acceso sidebar + sub-páginas relacionadas
+      r.pages = [...r.sidebar];
+      if (r.sidebar.includes('protocolos')) r.pages.push('detalle-protocolo','protocolo-form');
+    }
+  });
+  guardarDatos();
+  toast('✓ Roles y permisos guardados correctamente');
+  applySession(); // Re-aplica la sesión con los nuevos permisos
+}
+
+function abrirNuevoRolModal() {
+  document.getElementById('mr-id').value = '';
+  document.getElementById('mr-id-nuevo').value = '';
+  document.getElementById('mr-id-nuevo').disabled = false;
+  document.getElementById('mr-label').value = '';
+  document.getElementById('mr-icon').value = '👤';
+  document.getElementById('mr-color').value = '#1565c0';
+  document.getElementById('mr-admin').checked = false;
+  document.getElementById('mo-rol-title').textContent = 'Nuevo rol';
+  openMo('mo-rol-nuevo');
+}
+
+function saveNuevoRol() {
+  const id    = document.getElementById('mr-id-nuevo')?.value?.trim();
+  const label = document.getElementById('mr-label')?.value?.trim();
+  const icon  = document.getElementById('mr-icon')?.value?.trim() || '👤';
+  const color = document.getElementById('mr-color')?.value || '#1565c0';
+  const esAdmin = document.getElementById('mr-admin')?.checked || false;
+  const editId = document.getElementById('mr-id')?.value;
+
+  if (!id || !label) { toast('⚠ ID y nombre son obligatorios'); return; }
+  if (!editId && ROLES_DATA.find(r => r.id === id)) { toast('⚠ Ya existe un rol con ese ID'); return; }
+
+  if (editId) {
+    const r = ROLES_DATA.find(x => x.id === editId);
+    if (r) { r.label=label; r.icon=icon; r.color=color; r.esAdmin=esAdmin; }
+  } else {
+    ROLES_DATA.push({
+      id, label, color, icon, esAdmin,
+      pages: esAdmin ? [...ALL_PAGES] : ['evaluaciones','parcelas','lluvias'],
+      sidebar: esAdmin ? [...ALL_SIDEBAR] : ['evaluaciones','parcelas','lluvias'],
+    });
+    // Inicializar permisos para el nuevo rol
+    PERMISOS_DEF.forEach(p => { if (!PERMISOS_STATE[p.id]) PERMISOS_STATE[p.id]={}; PERMISOS_STATE[p.id][id] = false; });
+  }
+  closeMo('mo-rol-nuevo');
+  guardarDatos();
+  renderRolesSection();
+  refreshRolesDef();
+  toast('✓ Rol guardado');
+}
+
+function editarRol(id) {
+  const r = ROLES_DATA.find(x => x.id === id);
+  if (!r) return;
+  document.getElementById('mr-id').value = r.id;
+  document.getElementById('mr-id-nuevo').value = r.id;
+  document.getElementById('mr-id-nuevo').disabled = true; // no cambiar id de rol existente
+  document.getElementById('mr-label').value = r.label;
+  document.getElementById('mr-icon').value = r.icon;
+  document.getElementById('mr-color').value = r.color.startsWith('#') ? r.color : '#1565c0';
+  document.getElementById('mr-admin').checked = r.esAdmin || false;
+  document.getElementById('mo-rol-title').textContent = 'Editar rol';
+  openMo('mo-rol-nuevo');
+}
+
+function eliminarRol(id) {
+  const r = ROLES_DATA.find(x => x.id === id);
+  if (!r) return;
+  const usersConRol = USUARIOS.filter(u => u.rol === id).length;
+  if (usersConRol > 0) { toast(`⚠ No se puede eliminar — ${usersConRol} usuario(s) tienen este rol`); return; }
+  if (!confirm(`¿Eliminar el rol "${r.label}"? Esta acción no se puede deshacer.`)) return;
+  ROLES_DATA.splice(ROLES_DATA.indexOf(r), 1);
+  guardarDatos();
+  renderRolesSection();
+  toast('Rol eliminado');
+}
+
+// Actualiza el select de rol en el modal de usuario con los roles actuales
+function renderUserRolSelect() {
+  const sel = document.getElementById('mu-rol');
+  if (!sel) return;
+  sel.innerHTML = ROLES_DATA.map(r => `<option value="${r.id}">${r.icon} ${r.label}</option>`).join('');
+}
+
+// Compatibilidad legacy: alias simples usados por código antiguo
+function saveRoles() { saveRolesPermisos(); }
+function renderRolesTable_legacy() { renderRolesSection(); }
 
 // ===================== RESULTADOS ESTADÍSTICOS + ROI =====================
 // Simplified ANOVA + Tukey simulation for RCBD design
@@ -5646,10 +5932,22 @@ function renderResultados(proto) {
     return;
   }
 
+  const infoPanelRes = `<div style="background:#e8f5e9;border:1px solid #a5d6a7;border-radius:9px;padding:12px 16px;margin-bottom:16px;display:flex;gap:12px;align-items:flex-start;">
+    <span style="font-size:20px;flex-shrink:0;">ℹ️</span>
+    <div style="font-size:12.5px;color:#1b5e20;line-height:1.6;">
+      <strong>¿Qué muestra esta sección?</strong><br>
+      Muestra el <strong>análisis estadístico ANOVA + prueba de Tukey</strong> para el protocolo seleccionado, basado en los valores
+      de <em>rendimiento (kg/ha)</em> ingresados durante las evaluaciones de campo. Requiere al menos 2 tratamientos con datos registrados.
+      El sistema calcula: promedio por tratamiento, F-estadístico, CV%, significancia (*/**/***/NS) y grupos de diferencia estadística
+      (letras Tukey). También muestra el % de diferencia vs. el tratamiento testigo y barras comparativas de rendimiento.
+    </div>
+  </div>`;
+
   if (!proto.rendimientos || proto.rendimientos.length < 2) {
     el.innerHTML = `
       <div class="sh"><div><div class="sh-t">Resultados — ${proto.nombre}</div><div class="sh-d">${proto.id}</div></div>
         <button class="btn bo" onclick="goTo('protocolos')">← Volver</button></div>
+      ${infoPanelRes}
       <div class="card card-pad" style="text-align:center;padding:40px;">
         <div style="font-size:32px;margin-bottom:12px;">⏳</div>
         <div style="font-weight:600;font-size:15px;margin-bottom:6px;">Evaluaciones de rendimiento pendientes</div>
@@ -5700,6 +5998,8 @@ function renderResultados(proto) {
         <button class="btn bo" onclick="goTo('detalle-protocolo')">← Protocolo</button>
       </div>
     </div>
+
+    ${infoPanelRes}
 
     <!-- STATS RÁPIDOS -->
     <div class="stats g4" style="margin-bottom:18px;">
@@ -6196,27 +6496,477 @@ function imprimirProtocolo() {
   if (!p) return;
   const win = window.open('', '_blank');
   const bloques = getBloques(p);
-  const croquis = bloques.map(b => `<tr><td>${b.n}</td>${b.o.map((ti,j) => {
-    const t = p.trats[ti] || {};
-    return `<td style="padding:4px 8px;border:1px solid #ccc;text-align:center;">${t.label||'T'+(ti+1)}</td>`;
-  }).join('')}</tr>`).join('');
-  const tratRows = p.trats.map((t,i) => `<tr><td>${t.label||'T'+(i+1)}</td><td>${t.nombre||''}</td><td>${t.ia||''}</td><td>${t.conc||''}</td><td>${t.dosis||''} ${t.unidadDosis||''}</td></tr>`).join('');
-  const varRows = (p.vars||[]).map(v => `<tr><td>${v.nombre}</td><td>${v.unidad||''}</td><td>${v.modo||''} ${v.valor||''}</td></tr>`).join('');
-  win.document.write(`<!DOCTYPE html><html><head><meta charset="UTF-8"><title>${p.codigo||p.id} · ${p.nombre}</title>
-<style>body{font-family:Arial,sans-serif;font-size:12px;margin:24px;}h1{font-size:16px;margin-bottom:4px;}h2{font-size:13px;margin:16px 0 6px;border-bottom:1px solid #ccc;}table{border-collapse:collapse;width:100%;margin-bottom:10px;}th,td{border:1px solid #ccc;padding:4px 8px;text-align:left;}th{background:#f0f0f0;}@media print{button{display:none;}}</style>
-</head><body>
-<button onclick="window.print()" style="margin-bottom:12px;padding:6px 16px;cursor:pointer;">🖨️ Imprimir / Guardar PDF</button>
-<h1>${p.codigo||''} · ${p.nombre}</h1>
-<p><b>Estado:</b> ${p.estado||''} &nbsp; <b>Center:</b> ${p.center==='SP'?'San Pedro':'San Ignacio'} &nbsp; <b>Técnico:</b> ${p.tecnico||'—'} &nbsp; <b>Campaña:</b> ${p.camp||''}</p>
-<p><b>Cultivo:</b> ${p.cultivo||''} (${p.variedad||''}) &nbsp; <b>Tipo:</b> ${p.tipo||''} &nbsp; <b>Reps:</b> ${p.reps||''} &nbsp; <b>Superficie:</b> ${p.superficie||''} m²</p>
-<p><b>Objetivo:</b> ${p.objetivo||''}</p>
-<h2>Tratamientos</h2>
-<table><thead><tr><th>Label</th><th>Nombre</th><th>I.A.</th><th>Conc.</th><th>Dosis</th></tr></thead><tbody>${tratRows}</tbody></table>
-<h2>Variables a evaluar</h2>
-<table><thead><tr><th>Variable</th><th>Unidad</th><th>Momento</th></tr></thead><tbody>${varRows||'<tr><td colspan=3>—</td></tr>'}</tbody></table>
-<h2>Diseño experimental (croquis)</h2>
-<table><tbody>${croquis}</tbody></table>
+  const fechaHoy = new Date().toLocaleDateString('es-BO', {day:'2-digit',month:'long',year:'numeric'});
+  const centerNombre = p.center === 'SP' ? 'San Pedro de Ycuamandiyú' : 'San Ignacio de Velasco';
+  const tipoLabel = (TIPOS_ENSAYO.find(t=>t.id===p.tipo)||{}).label || p.tipo || '—';
+
+  // Croquis con diseño tipo RCBD — encabezado de columnas = tratamientos
+  const nTrats = p.trats.length;
+  const bloquesRows = bloques.map((b,bi) => {
+    const celdas = b.o.map(ti => {
+      const t = p.trats[ti] || {};
+      return `<td class="cq">${t.label||'T'+(ti+1)}</td>`;
+    }).join('');
+    return `<tr><td class="cq blk">Bloque ${b.n}</td>${celdas}</tr>`;
+  }).join('');
+  const encTrats = p.trats.map(t=>`<th class="cqh">${t.label||'T1'}</th>`).join('');
+
+  // Tabla tratamientos completa
+  const tratRows = p.trats.map((t,i) => `
+    <tr>
+      <td class="tc-n" style="text-align:center;font-weight:700;">${t.label||'T'+(i+1)}</td>
+      <td>${t.nombre||'—'}</td>
+      <td>${t.ia||'—'}</td>
+      <td style="text-align:center;">${t.conc||'—'}</td>
+      <td style="text-align:center;">${t.dosis||'—'}${t.unidadDosis?' '+t.unidadDosis:''}</td>
+      <td style="text-align:center;">${t.costoUnit>0?(t.costoUnit+' '+(t.unidadCosto||'Bs')):'—'}</td>
+    </tr>`).join('');
+
+  // Tabla variables
+  const varRows = (p.vars||[]).map((v,i) => `
+    <tr>
+      <td style="text-align:center;">${i+1}</td>
+      <td>${v.nombre||'—'}</td>
+      <td style="text-align:center;">${v.unidad||'—'}</td>
+      <td>${v.modo||'DDS'} ${v.valor||''}${v.valor?' días':''}</td>
+      <td>${v.tecnico||'—'}</td>
+    </tr>`).join('');
+
+  win.document.write(`<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="UTF-8">
+<title>Protocolo ${p.codigo||p.id}</title>
+<style>
+  * { margin:0; padding:0; box-sizing:border-box; }
+  body { font-family:'Times New Roman', Times, serif; font-size:11pt; color:#111; background:#fff; }
+  .page { width:21cm; min-height:29.7cm; margin:0 auto; padding:2cm 2.2cm 2.5cm; }
+
+  /* Encabezado institucional */
+  .hdr { display:flex; align-items:flex-start; justify-content:space-between; border-bottom:2.5pt solid #1a5c2e; padding-bottom:10pt; margin-bottom:12pt; }
+  .hdr-logo { text-align:center; min-width:90pt; }
+  .hdr-logo .org { font-size:9pt; font-weight:700; color:#1a5c2e; letter-spacing:0.5pt; text-transform:uppercase; }
+  .hdr-logo .sub { font-size:8pt; color:#444; margin-top:1pt; }
+  .hdr-center { flex:1; text-align:center; padding:0 16pt; }
+  .hdr-center .doc-title { font-size:13pt; font-weight:700; color:#1a5c2e; text-transform:uppercase; letter-spacing:1pt; }
+  .hdr-center .doc-sub { font-size:9pt; color:#555; margin-top:3pt; }
+  .hdr-right { text-align:right; font-size:8pt; color:#555; min-width:90pt; }
+  .hdr-right strong { display:block; font-size:10pt; color:#111; }
+
+  /* Título del protocolo */
+  .proto-title { background:#1a5c2e; color:#fff; text-align:center; padding:8pt 12pt; margin-bottom:14pt; border-radius:2pt; }
+  .proto-title h1 { font-size:13pt; font-weight:700; letter-spacing:0.5pt; }
+  .proto-title .proto-sub { font-size:9pt; margin-top:3pt; opacity:0.88; }
+
+  /* Secciones numeradas */
+  .sec { margin-bottom:14pt; page-break-inside:avoid; }
+  .sec-title { font-size:11pt; font-weight:700; color:#1a5c2e; border-bottom:1pt solid #1a5c2e; padding-bottom:3pt; margin-bottom:7pt; text-transform:uppercase; letter-spacing:0.4pt; }
+  .sec-title .sec-num { display:inline-block; background:#1a5c2e; color:#fff; border-radius:2pt; padding:0 5pt; margin-right:6pt; font-size:10pt; }
+
+  /* Grilla de datos generales */
+  .info-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:6pt; }
+  .info-cell { border:0.5pt solid #bbb; padding:5pt 7pt; border-radius:2pt; }
+  .info-cell .lbl { font-size:8pt; color:#666; text-transform:uppercase; letter-spacing:0.3pt; }
+  .info-cell .val { font-size:10pt; font-weight:700; margin-top:1pt; }
+
+  /* Objetivo */
+  .objetivo-box { border-left:3pt solid #1a5c2e; padding:7pt 10pt; background:#f0f7f2; font-size:10.5pt; font-style:italic; }
+
+  /* Tablas */
+  table { border-collapse:collapse; width:100%; margin-top:4pt; font-size:10pt; }
+  th { background:#1a5c2e; color:#fff; padding:5pt 7pt; text-align:left; font-size:9pt; font-weight:700; }
+  td { border:0.5pt solid #bbb; padding:4pt 7pt; vertical-align:top; }
+  tr:nth-child(even) td { background:#f8fdf9; }
+  .tc-n { background:#e8f5e9 !important; font-weight:700; }
+
+  /* Croquis */
+  .cq { border:0.5pt solid #888; padding:4pt 8pt; text-align:center; font-size:9.5pt; min-width:28pt; }
+  .cqh { background:#c8e6c9; padding:4pt 8pt; text-align:center; font-size:9pt; font-weight:700; border:0.5pt solid #888; }
+  .blk { background:#e3f2fd; font-weight:700; font-size:9pt; min-width:56pt; }
+
+  /* Estado badge */
+  .badge { display:inline-block; padding:2pt 8pt; border-radius:10pt; font-size:8.5pt; font-weight:700; }
+  .badge-aprobado { background:#e8f5e9; color:#1a5c2e; border:0.5pt solid #1a5c2e; }
+  .badge-borrador { background:#fff9e6; color:#b45309; border:0.5pt solid #b45309; }
+  .badge-revision { background:#e3f2fd; color:#1565c0; border:0.5pt solid #1565c0; }
+
+  /* Footer */
+  .footer { margin-top:24pt; border-top:0.5pt solid #bbb; padding-top:10pt; }
+  .firma-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:20pt; margin-top:8pt; }
+  .firma-box { text-align:center; }
+  .firma-line { border-bottom:0.5pt solid #555; margin:36pt 8pt 4pt; }
+  .firma-label { font-size:8.5pt; color:#555; }
+  .firma-sublabel { font-size:8pt; color:#888; margin-top:1pt; }
+  .footer-legal { font-size:7.5pt; color:#888; text-align:center; margin-top:10pt; }
+
+  @media print {
+    body { margin:0; }
+    .page { padding:1.5cm 2cm 2cm; }
+    .no-print { display:none !important; }
+    .sec { page-break-inside:avoid; }
+    thead { display:table-header-group; }
+  }
+</style>
+</head>
+<body>
+<div class="no-print" style="background:#1a5c2e;padding:10px 20px;display:flex;align-items:center;gap:12px;">
+  <button onclick="window.print()" style="background:#fff;color:#1a5c2e;border:none;border-radius:6px;padding:8px 20px;font-weight:700;font-size:13px;cursor:pointer;">🖨️ Imprimir / Guardar PDF</button>
+  <span style="color:#fff;font-size:12px;">Protocolo: ${p.codigo||p.id} — ${p.nombre}</span>
+</div>
+
+<div class="page">
+  <!-- ENCABEZADO INSTITUCIONAL -->
+  <div class="hdr">
+    <div class="hdr-logo">
+      <div style="width:54pt;height:54pt;border-radius:50%;background:#1a5c2e;color:#fff;display:flex;align-items:center;justify-content:center;font-size:24pt;margin:0 auto 4pt;">🌿</div>
+      <div class="org">Greenfield</div>
+      <div class="sub">Center of Excellence</div>
+    </div>
+    <div class="hdr-center">
+      <div class="doc-title">Protocolo de Ensayo</div>
+      <div class="doc-sub">Diseño de Bloques Completos al Azar (DBCA)</div>
+      <div class="doc-sub" style="margin-top:2pt;">Center: ${centerNombre}</div>
+    </div>
+    <div class="hdr-right">
+      <strong>${p.codigo||p.id}</strong>
+      Versión: 1.0<br>
+      Campaña: ${p.camp||'—'}<br>
+      Fecha: ${fechaHoy}
+    </div>
+  </div>
+
+  <!-- TÍTULO DEL PROTOCOLO -->
+  <div class="proto-title">
+    <h1>${p.nombre}</h1>
+    <div class="proto-sub">${tipoLabel} &nbsp;·&nbsp; Cultivo: ${p.cultivo||'—'} (${p.variedad||'—'}) &nbsp;·&nbsp;
+      <span class="badge badge-${p.estado||'borrador'}" style="background:rgba(255,255,255,0.15);color:#fff;border-color:rgba(255,255,255,0.3);">${(p.estado||'borrador').toUpperCase()}</span>
+    </div>
+  </div>
+
+  <!-- 1. INFORMACIÓN GENERAL -->
+  <div class="sec">
+    <div class="sec-title"><span class="sec-num">1</span>Información general</div>
+    <div class="info-grid">
+      <div class="info-cell"><div class="lbl">Código</div><div class="val">${p.codigo||p.id}</div></div>
+      <div class="info-cell"><div class="lbl">Center</div><div class="val">${centerNombre}</div></div>
+      <div class="info-cell"><div class="lbl">Campaña</div><div class="val">${p.camp||'—'}</div></div>
+      <div class="info-cell"><div class="lbl">Cultivo</div><div class="val">${p.cultivo||'—'}</div></div>
+      <div class="info-cell"><div class="lbl">Variedad / Híbrido</div><div class="val">${p.variedad||'—'}</div></div>
+      <div class="info-cell"><div class="lbl">Tipo de ensayo</div><div class="val">${tipoLabel}</div></div>
+      <div class="info-cell"><div class="lbl">Fecha de instalación</div><div class="val">${p.fecha||p.fechaInstalacion||'—'}</div></div>
+      <div class="info-cell"><div class="lbl">Superficie total</div><div class="val">${p.superficie||'—'} ha</div></div>
+      <div class="info-cell"><div class="lbl">Tipo de suelo</div><div class="val">${p.suelo||p.tipoSuelo||'—'}</div></div>
+      <div class="info-cell"><div class="lbl">N° de tratamientos</div><div class="val">${p.trats?.length||'—'}</div></div>
+      <div class="info-cell"><div class="lbl">N° de repeticiones</div><div class="val">${p.reps||'—'} bloques</div></div>
+      <div class="info-cell"><div class="lbl">Técnico responsable</div><div class="val">${p.tecnico||p.creadoPor||'—'}</div></div>
+    </div>
+  </div>
+
+  <!-- 2. OBJETIVO -->
+  <div class="sec">
+    <div class="sec-title"><span class="sec-num">2</span>Objetivo del ensayo</div>
+    <div class="objetivo-box">${p.objetivo||'No especificado.'}</div>
+  </div>
+
+  <!-- 3. TRATAMIENTOS -->
+  <div class="sec">
+    <div class="sec-title"><span class="sec-num">3</span>Descripción de tratamientos</div>
+    <table>
+      <thead>
+        <tr>
+          <th style="text-align:center;width:36pt;">Trat.</th>
+          <th>Nombre comercial</th>
+          <th>Ingrediente activo</th>
+          <th style="text-align:center;">Conc.</th>
+          <th style="text-align:center;">Dosis</th>
+          <th style="text-align:center;">Costo unitario</th>
+        </tr>
+      </thead>
+      <tbody>${tratRows}</tbody>
+    </table>
+  </div>
+
+  <!-- 4. VARIABLES A EVALUAR -->
+  <div class="sec">
+    <div class="sec-title"><span class="sec-num">4</span>Variables a evaluar</div>
+    <table>
+      <thead>
+        <tr>
+          <th style="text-align:center;width:24pt;">N°</th>
+          <th>Variable</th>
+          <th style="text-align:center;">Unidad</th>
+          <th>Momento de evaluación</th>
+          <th>Técnico asignado</th>
+        </tr>
+      </thead>
+      <tbody>${varRows||'<tr><td colspan="5" style="text-align:center;color:#888;font-style:italic;">No se definieron variables de evaluación.</td></tr>'}</tbody>
+    </table>
+  </div>
+
+  <!-- 5. DISEÑO EXPERIMENTAL (CROQUIS) -->
+  <div class="sec">
+    <div class="sec-title"><span class="sec-num">5</span>Diseño experimental — Croquis de campo (DBCA)</div>
+    <p style="font-size:9pt;color:#555;margin-bottom:6pt;">Distribución aleatoria de tratamientos por bloque. Cada fila representa un bloque de repetición.</p>
+    <table style="width:auto;margin:0 auto;">
+      <thead><tr><th class="blk" style="background:#1a5c2e;">Bloque</th>${encTrats}</tr></thead>
+      <tbody>${bloquesRows}</tbody>
+    </table>
+    <p style="font-size:8.5pt;color:#555;margin-top:6pt;"><em>* Las unidades experimentales están identificadas por etiqueta de tratamiento (T1, T2, …). T1 = Testigo absoluto / Control.</em></p>
+  </div>
+
+  <!-- FIRMA Y APROBACIÓN -->
+  <div class="footer">
+    <div class="firma-grid">
+      <div class="firma-box">
+        <div class="firma-line"></div>
+        <div class="firma-label">Técnico responsable</div>
+        <div class="firma-sublabel">${p.tecnico||p.creadoPor||'_________________________'}</div>
+      </div>
+      <div class="firma-box">
+        <div class="firma-line"></div>
+        <div class="firma-label">Coordinador de Investigación</div>
+        <div class="firma-sublabel">Greenfield Center of Excellence</div>
+      </div>
+      <div class="firma-box">
+        <div class="firma-line"></div>
+        <div class="firma-label">Gerencia General</div>
+        <div class="firma-sublabel">Greenfield Bolivia</div>
+      </div>
+    </div>
+    <div class="footer-legal">
+      Documento generado por el Sistema de Gestión de Ensayos — Greenfield Center of Excellence · ${fechaHoy}<br>
+      Protocolo N° ${p.codigo||p.id} — Campaña ${p.camp||'—'} — Center ${centerNombre}
+    </div>
+  </div>
+</div>
 </body></html>`);
+  win.document.close();
+}
+
+// ===================== PDF EVALUACIONES Y APLICACIONES =====================
+
+function _pdfStyles() {
+  return `
+    * { margin:0; padding:0; box-sizing:border-box; }
+    body { font-family:'Times New Roman',Times,serif; font-size:11pt; color:#111; background:#fff; }
+    .page { width:21cm; min-height:29.7cm; margin:0 auto; padding:1.8cm 2cm 2.2cm; }
+    .hdr { display:flex; align-items:flex-start; justify-content:space-between; border-bottom:2.5pt solid #1a5c2e; padding-bottom:8pt; margin-bottom:10pt; }
+    .hdr-logo .org { font-size:9pt; font-weight:700; color:#1a5c2e; text-transform:uppercase; }
+    .hdr-logo .sub { font-size:8pt; color:#444; }
+    .hdr-center { flex:1; text-align:center; padding:0 12pt; }
+    .hdr-center .doc-title { font-size:12pt; font-weight:700; color:#1a5c2e; text-transform:uppercase; letter-spacing:0.8pt; }
+    .hdr-right { text-align:right; font-size:8pt; color:#555; min-width:80pt; }
+    .hdr-right strong { display:block; font-size:9pt; color:#111; }
+    .proto-band { background:#1a5c2e; color:#fff; padding:6pt 10pt; margin-bottom:10pt; }
+    .proto-band h2 { font-size:11pt; }
+    .proto-band .sub { font-size:8.5pt; opacity:0.85; margin-top:2pt; }
+    .sec { margin-bottom:12pt; page-break-inside:avoid; }
+    .sec-title { font-size:10.5pt; font-weight:700; color:#1a5c2e; border-bottom:1pt solid #1a5c2e; padding-bottom:2pt; margin-bottom:6pt; text-transform:uppercase; }
+    .sec-title .sn { display:inline-block; background:#1a5c2e; color:#fff; border-radius:2pt; padding:0 5pt; margin-right:5pt; font-size:9.5pt; }
+    table { border-collapse:collapse; width:100%; font-size:10pt; margin-top:3pt; }
+    th { background:#1a5c2e; color:#fff; padding:4pt 7pt; font-size:9pt; font-weight:700; text-align:left; }
+    td { border:0.5pt solid #bbb; padding:3pt 7pt; vertical-align:top; }
+    tr:nth-child(even) td { background:#f8fdf9; }
+    .badge { display:inline-block; padding:1pt 7pt; border-radius:8pt; font-size:8.5pt; font-weight:700; }
+    .done { background:#e8f5e9; color:#1a5c2e; }
+    .pend { background:#fff9e6; color:#b45309; }
+    .info-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:5pt; margin-bottom:6pt; }
+    .info-cell { border:0.5pt solid #bbb; padding:4pt 6pt; }
+    .info-cell .lbl { font-size:8pt; color:#666; text-transform:uppercase; }
+    .info-cell .val { font-size:10pt; font-weight:700; margin-top:1pt; }
+    .footer-legal { font-size:7.5pt; color:#888; text-align:center; margin-top:10pt; border-top:0.5pt solid #bbb; padding-top:6pt; }
+    .no-print { background:#1a5c2e; padding:10px 20px; display:flex; align-items:center; gap:12px; }
+    @media print { .no-print { display:none !important; } .page { padding:1.2cm 1.5cm 1.8cm; } }`;
+}
+
+// PDF resumen de evaluaciones y aplicaciones del protocolo completo
+function imprimirEvaluaciones(protoId) {
+  const p = PROTOS.find(x => x.id === protoId) || selectedProto;
+  if (!p) { toast('⚠ No se encontró el protocolo'); return; }
+  const win = window.open('', '_blank');
+  const fechaHoy = new Date().toLocaleDateString('es-BO', {day:'2-digit',month:'long',year:'numeric'});
+  const centerNombre = p.center==='SP' ? 'San Pedro de Ycuamandiyú' : 'San Ignacio de Velasco';
+
+  // Agrupar evaluaciones por variable y bloque
+  const bloques = getBloques(p);
+  const vars = p.vars || [];
+
+  // Estado de avance por parcela
+  let totalParc = 0, totalDone = 0;
+  const resumenVars = vars.map(v => {
+    const varRows = bloques.map(b => {
+      return p.trats.map((t, ti) => {
+        const evalKey = `${p.id}-${b.n}-${ti}-${v.modo}_${v.valor}`;
+        const parcKey = `${p.id}-${b.n}-${ti}`;
+        const done = !!EVAL_STATE_PROG[evalKey] || !!EVAL_STATE[parcKey];
+        const datos = PARC_DATA[evalKey] || {};
+        const val = datos[v.nombre] !== undefined ? datos[v.nombre] : (datos.muestras ? Object.values(datos.muestras).filter(x=>x!=='').join(', ') : '—');
+        totalParc++;
+        if (done) totalDone++;
+        return { b: b.n, label: t.label||'T'+(ti+1), trat: t.nombre||'', done, val, fecha: datos.fecha||'—', tecnico: datos.tecnico||'—' };
+      });
+    }).flat();
+    return { v, rows: varRows };
+  });
+
+  // Aplicaciones / bitácora
+  const aplicaciones = APLICACIONES[p.id] || [];
+
+  let varTablas = resumenVars.map((rv, vi) => `
+    <div class="sec">
+      <div class="sec-title"><span class="sn">${vi+1}</span>Variable: ${rv.v.nombre} <span style="font-weight:400;font-size:9pt;">(${rv.v.unidad||'—'}) — ${rv.v.modo} ${rv.v.valor} días</span></div>
+      <table>
+        <thead><tr><th>Bloque</th><th>Tratamiento</th><th style="text-align:center;">Estado</th><th>Valor registrado</th><th>Fecha eval.</th><th>Técnico</th></tr></thead>
+        <tbody>${rv.rows.map(r=>`
+          <tr>
+            <td style="text-align:center;">${r.b}</td>
+            <td>${r.label} — <span style="font-size:9.5pt;">${r.trat}</span></td>
+            <td style="text-align:center;"><span class="badge ${r.done?'done':'pend'}">${r.done?'✓ Evaluada':'Pendiente'}</span></td>
+            <td>${r.done ? r.val : '—'}</td>
+            <td style="font-size:9.5pt;">${r.done ? r.fecha : '—'}</td>
+            <td style="font-size:9.5pt;">${r.done ? r.tecnico : '—'}</td>
+          </tr>`).join('')}
+        </tbody>
+      </table>
+    </div>`).join('');
+
+  const aplTabla = aplicaciones.length ? `
+    <div class="sec" style="page-break-before:auto;">
+      <div class="sec-title">🧪 Bitácora de aplicaciones</div>
+      <table>
+        <thead><tr><th>Fecha</th><th>Hora</th><th>Técnico</th><th>Productos aplicados</th><th>Observaciones</th></tr></thead>
+        <tbody>${aplicaciones.map(a=>`
+          <tr>
+            <td><strong>${a.fecha||'—'}</strong></td>
+            <td>${a.hora||'—'}</td>
+            <td>${a.tecnico||'—'}</td>
+            <td>${(a.productos||[]).map(pr=>`<div style="margin-bottom:2pt;"><strong>${pr.nombre}</strong>${pr.ia?' · '+pr.ia:''} — ${pr.dosis||''} ${pr.unidad||''}</div>`).join('')}</td>
+            <td style="font-size:9.5pt;">${a.obs||'—'}</td>
+          </tr>`).join('')}
+        </tbody>
+      </table>
+    </div>` : `<div class="sec"><div class="sec-title">🧪 Bitácora de aplicaciones</div><p style="color:#888;font-style:italic;padding:8pt;">Sin aplicaciones registradas para este ensayo.</p></div>`;
+
+  win.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8">
+<title>Evaluaciones — ${p.codigo||p.id}</title>
+<style>${_pdfStyles()}</style></head><body>
+<div class="no-print">
+  <button onclick="window.print()" style="background:#fff;color:#1a5c2e;border:none;border-radius:6px;padding:8px 20px;font-weight:700;font-size:13px;cursor:pointer;">🖨️ Imprimir / Guardar PDF</button>
+  <span style="color:#fff;font-size:12px;">Evaluaciones: ${p.codigo||p.id} — ${p.nombre}</span>
+</div>
+<div class="page">
+  <div class="hdr">
+    <div class="hdr-logo">
+      <div style="font-size:28pt;line-height:1;">🌿</div>
+      <div class="org">Greenfield CoE</div>
+      <div class="sub">Center of Excellence</div>
+    </div>
+    <div class="hdr-center">
+      <div class="doc-title">Informe de Evaluaciones</div>
+      <div style="font-size:9pt;color:#555;">Center: ${centerNombre} · Campaña: ${p.camp||'—'}</div>
+    </div>
+    <div class="hdr-right">
+      <strong>${p.codigo||p.id}</strong>
+      Fecha: ${fechaHoy}<br>
+      Avance: ${totalDone}/${totalParc} parcelas
+    </div>
+  </div>
+  <div class="proto-band">
+    <h2>${p.nombre}</h2>
+    <div class="sub">${p.cultivo||''} (${p.variedad||''}) · ${p.trats?.length||0} tratamientos · ${p.reps||0} repeticiones · Técnico: ${p.tecnico||p.creadoPor||'—'}</div>
+  </div>
+  <div class="sec">
+    <div class="info-grid">
+      <div class="info-cell"><div class="lbl">Parcelas evaluadas</div><div class="val">${totalDone} / ${totalParc}</div></div>
+      <div class="info-cell"><div class="lbl">Avance</div><div class="val">${totalParc>0?Math.round(totalDone/totalParc*100):0}%</div></div>
+      <div class="info-cell"><div class="lbl">Variables evaluadas</div><div class="val">${vars.length}</div></div>
+    </div>
+  </div>
+  ${varTablas}
+  ${aplTabla}
+  <div class="footer-legal">Documento generado por el Sistema de Gestión de Ensayos — Greenfield Center of Excellence · ${fechaHoy}<br>Protocolo ${p.codigo||p.id} · Center ${centerNombre}</div>
+</div></body></html>`);
+  win.document.close();
+}
+
+// PDF evaluación individual de una parcela específica
+function imprimirEvaluacionIndividual(protoId, evalKey, parcKey) {
+  const p = PROTOS.find(x => x.id === protoId) || selectedProto;
+  if (!p) return;
+  const win = window.open('', '_blank');
+  const fechaHoy = new Date().toLocaleDateString('es-BO', {day:'2-digit',month:'long',year:'numeric'});
+  const centerNombre = p.center==='SP' ? 'San Pedro de Ycuamandiyú' : 'San Ignacio de Velasco';
+
+  // Parsear evalKey: proto.id-bloque-ti-varDDS
+  const parts = evalKey.replace(protoId+'-','').split('-');
+  const bloqueN = parts[0];
+  const ti = parseInt(parts[1]);
+  const varDDS = parts.slice(2).join('-');
+  const trat = p.trats[ti] || {};
+  const bucket = getDDSBuckets(p)[varDDS] || {};
+  const datos = PARC_DATA[evalKey] || {};
+  const done = !!EVAL_STATE_PROG[evalKey] || !!EVAL_STATE[parcKey];
+
+  const varFilas = (bucket.vars || p.vars || []).map(v => {
+    const val = datos[v.nombre] !== undefined ? datos[v.nombre] : '—';
+    const muestras = datos.muestras ? Object.entries(datos.muestras).filter(([k,v2])=>k.startsWith(v.nombre)).map(([k,v2])=>`<span style="font-size:9pt;">${v2||'—'}</span>`).join(', ') : '';
+    return `<tr>
+      <td><strong>${v.nombre}</strong></td>
+      <td style="text-align:center;">${v.unidad||'—'}</td>
+      <td>${muestras || val}</td>
+    </tr>`;
+  }).join('');
+
+  win.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8">
+<title>Evaluación — ${evalKey}</title>
+<style>${_pdfStyles()}</style></head><body>
+<div class="no-print">
+  <button onclick="window.print()" style="background:#fff;color:#1a5c2e;border:none;border-radius:6px;padding:8px 20px;font-weight:700;font-size:13px;cursor:pointer;">🖨️ Imprimir / Guardar PDF</button>
+  <span style="color:#fff;font-size:12px;">Evaluación individual · ${trat.label||'T'+(ti+1)} · Bloque ${bloqueN}</span>
+</div>
+<div class="page">
+  <div class="hdr">
+    <div class="hdr-logo">
+      <div style="font-size:28pt;line-height:1;">🌿</div>
+      <div class="org">Greenfield CoE</div>
+      <div class="sub">Center of Excellence</div>
+    </div>
+    <div class="hdr-center">
+      <div class="doc-title">Ficha de Evaluación</div>
+      <div style="font-size:9pt;color:#555;">Center: ${centerNombre} · Campaña: ${p.camp||'—'}</div>
+    </div>
+    <div class="hdr-right">
+      <strong>${p.codigo||p.id}</strong>
+      Fecha imp.: ${fechaHoy}
+    </div>
+  </div>
+  <div class="proto-band">
+    <h2>${p.nombre}</h2>
+    <div class="sub">Bloque ${bloqueN} · Tratamiento: ${trat.label||'T'+(ti+1)} — ${trat.nombre||''} · ${bucket.modo||''} ${bucket.valor||''} días</div>
+  </div>
+  <div class="sec">
+    <div class="info-grid">
+      <div class="info-cell"><div class="lbl">Bloque</div><div class="val">${bloqueN}</div></div>
+      <div class="info-cell"><div class="lbl">Tratamiento</div><div class="val">${trat.label||'T'+(ti+1)} — ${trat.nombre||'—'}</div></div>
+      <div class="info-cell"><div class="lbl">Ingrediente activo</div><div class="val">${trat.ia||'—'}</div></div>
+      <div class="info-cell"><div class="lbl">Dosis aplicada</div><div class="val">${trat.dosis||'—'} ${trat.unidadDosis||''}</div></div>
+      <div class="info-cell"><div class="lbl">Fecha evaluación</div><div class="val">${datos.fecha||'—'}</div></div>
+      <div class="info-cell"><div class="lbl">Técnico evaluador</div><div class="val">${datos.tecnico||'—'}</div></div>
+    </div>
+    <div style="margin-top:6pt;padding:6pt 8pt;background:#f0f7f2;border-left:3pt solid #1a5c2e;font-size:10pt;">
+      <strong>Estado:</strong> <span class="badge ${done?'done':'pend'}">${done?'✓ Evaluación registrada':'⏳ Pendiente de evaluación'}</span>
+    </div>
+  </div>
+  <div class="sec">
+    <div class="sec-title">Datos de evaluación — ${bucket.modo||''} ${bucket.valor||''} días</div>
+    <table>
+      <thead><tr><th>Variable</th><th style="text-align:center;">Unidad</th><th>Valor(es) registrado(s)</th></tr></thead>
+      <tbody>${varFilas||'<tr><td colspan="3" style="color:#888;font-style:italic;">Sin datos registrados.</td></tr>'}</tbody>
+    </table>
+    ${datos.obs ? `<div style="margin-top:8pt;padding:6pt 8pt;background:#f9f9f9;border:0.5pt solid #bbb;"><strong>Observaciones de campo:</strong> ${datos.obs}</div>` : ''}
+  </div>
+  <div class="footer-legal">Greenfield Center of Excellence · Evaluación registrada en el Sistema de Gestión de Ensayos · ${fechaHoy}</div>
+</div></body></html>`);
   win.document.close();
 }
 
@@ -7013,6 +7763,8 @@ function guardarDatos() {
     const data = {
       USUARIOS, CAMPS, CULTIVOS, MEDIDAS, TIPOS_ENSAYO,
       PLUVIOMETROS, LLUVIA_REGISTROS, campActual,
+      ROLES_DATA: ROLES_DATA.map(r => ({...r, pages:[...r.pages], sidebar:[...r.sidebar]})),
+      PERMISOS_STATE: JSON.parse(JSON.stringify(PERMISOS_STATE)),
       BITACORA: BITACORA.map(b => ({...b})),
       PROTOS: PROTOS.map(p => ({...p})),
       CENTERS_DATA: CENTERS_DATA.map(c => ({...c})),
@@ -7031,6 +7783,8 @@ function cargarDatos() {
     const raw = localStorage.getItem(LS_KEY);
     if (!raw) return false;
     const data = JSON.parse(raw);
+    if (data.ROLES_DATA)      ROLES_DATA.splice(0, Infinity, ...data.ROLES_DATA);
+    if (data.PERMISOS_STATE)  Object.assign(PERMISOS_STATE, data.PERMISOS_STATE);
     if (data.USUARIOS)        USUARIOS.splice(0, Infinity, ...data.USUARIOS.map(u => ({...u, rol: normalizeRol(u.rol)})));
     if (data.CAMPS)           Object.assign(CAMPS, data.CAMPS);
     if (data.CULTIVOS)        CULTIVOS.splice(0, Infinity, ...data.CULTIVOS);
@@ -7127,6 +7881,8 @@ const _autoSaveFns = ['saveCamp','saveUser','saveCultivo','saveMedida','saveTipo
 // ===================== INIT =====================
 injectTiposCSS();
 const _hayDatos = cargarDatos(); // Cargar datos guardados ANTES de renderizar
+refreshRolesDef();      // Inicializar ROLES_DEF desde ROLES_DATA
+initPermisosState();    // Inicializar estado de permisos dinámicos
 refreshCampSelect();
 goTo('dashboard');
 selectCamp(campActual || 'inv2026');
