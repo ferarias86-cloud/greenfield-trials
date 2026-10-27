@@ -384,8 +384,6 @@ textarea.fi{resize:vertical;min-height:65px;}
     <div style="display:flex;gap:7px;flex-wrap:wrap;">
       <select id="fil-center" style="padding:5px 10px;border:1.5px solid var(--bd);border-radius:7px;font-size:11px;font-family:'DM Sans',sans-serif;" onchange="renderProtos()">
         <option value="">Todos los centers</option>
-        <option value="SP">San Pedro</option>
-        <option value="SI">San Ignacio</option>
       </select>
       <select id="fil-tipo" style="padding:5px 10px;border:1.5px solid var(--bd);border-radius:7px;font-size:11px;font-family:'DM Sans',sans-serif;" onchange="renderProtos()">
         <option value="">Todos los tipos</option>
@@ -487,7 +485,7 @@ textarea.fi{resize:vertical;min-height:65px;}
 
       <!-- USUARIOS -->
       <div class="cfg-pg" id="cfg-users">
-        <div class="sh"><div class="sh-t">Usuarios</div><button class="btn bp bs" onclick="openMo('mo-user')">➕ Nuevo usuario</button></div>
+        <div class="sh"><div class="sh-t">Usuarios</div><button class="btn bp bs" onclick="nuevoUsuarioModal()">➕ Nuevo usuario</button></div>
         <div id="users-list"><div style="text-align:center;padding:32px;color:var(--tl);font-size:13px;">No hay usuarios registrados. Creá el primero con el botón de arriba.</div></div>
       </div>
 
@@ -879,10 +877,11 @@ textarea.fi{resize:vertical;min-height:65px;}
             <option value="coord_gen">Coordinador General</option>
             <option value="tec">Técnico de campo</option>
           </select></div>
-        <div class="fgrp"><label class="fl">Center asignado</label>
-          <select class="fi" id="mu-center">
-            <option>San Pedro</option><option>San Ignacio</option><option>Ambos</option>
-          </select></div>
+        <div class="fgrp">
+          <label class="fl">Centers con acceso <span class="req">*</span></label>
+          <div id="mu-centers-list" style="display:flex;flex-direction:column;gap:6px;padding:8px 0;"></div>
+          <div style="font-size:10.5px;color:var(--tl);margin-top:2px;">Seleccioná uno o más centers. Sin selección = acceso a todos.</div>
+        </div>
       </div>
     </div>
     <div class="mf">
@@ -1292,11 +1291,25 @@ function renderProtos() {
     filTipo.innerHTML = '<option value="">Todos los tipos</option>' + tiposOptions('');
   }
 
+  // Populate center filter según acceso del usuario (dinámico)
+  const filCenter = document.getElementById('fil-center');
+  if (filCenter) {
+    const uc = getUserCenters();
+    const allCenters = CENTERS_DATA.map(c=>c.id);
+    const hasAll = uc.length >= allCenters.length && allCenters.every(id=>uc.includes(id));
+    const opts = CENTERS_DATA.filter(c=>uc.includes(c.id)).map(c=>`<option value="${c.id}">${c.nombre}</option>`).join('');
+    filCenter.innerHTML = (hasAll ? '<option value="">Todos los centers</option>' : '') + opts;
+    // Si solo tiene acceso a uno, ocultar el filtro
+    filCenter.style.display = uc.length <= 1 ? 'none' : '';
+  }
+
   const center = document.getElementById('fil-center')?.value || '';
   const tipo = document.getElementById('fil-tipo')?.value || '';
   const q = document.getElementById('fil-q')?.value?.toLowerCase() || '';
 
+  const userCenters = getUserCenters();
   let data = PROTOS.filter(p => {
+    if (!userCenters.includes(p.center)) return false; // filtro por acceso de usuario
     if (center && p.center !== center) return false;
     if (tipo && p.tipo !== tipo) return false;
     if (q && !p.nombre.toLowerCase().includes(q) && !p.id.toLowerCase().includes(q)) return false;
@@ -1312,7 +1325,7 @@ function renderProtos() {
   }
 
   const showBoth = !center;
-  const centers = showBoth ? ['SP','SI'] : [center];
+  const centers = showBoth ? userCenters : [center].filter(c=>userCenters.includes(c));
 
   centers.forEach(cid => {
     const items = data.filter(p => p.center === cid);
@@ -1322,8 +1335,8 @@ function renderProtos() {
       const div = document.createElement('div');
       div.innerHTML = `<div style="display:flex;align-items:center;gap:10px;margin:14px 0 10px;">
         <div style="flex:1;height:1px;background:var(--bd);"></div>
-        <span style="background:${cid==='SP'?'var(--gl)':'var(--skyl)'};color:${cid==='SP'?'var(--gm)':'var(--sky)'};border-radius:20px;padding:3px 12px;font-size:11px;font-weight:700;border:1px solid ${cid==='SP'?'var(--bd)':'#90caf9'};">
-          🌿 ${cid==='SP'?'San Pedro':'San Ignacio'} (${items.length} protocolos)
+        <span style="background:var(--gl);color:var(--gm);border-radius:20px;padding:3px 12px;font-size:11px;font-weight:700;border:1px solid var(--bd);">
+          🌿 ${CENTERS_DATA.find(c=>c.id===cid)?.nombre||cid} (${items.length} protocolos)
         </span>
         <div style="flex:1;height:1px;background:var(--bd);"></div>
       </div>`;
@@ -1395,10 +1408,10 @@ let LLUVIA_REGISTROS = []
 function renderPluvList() {
   const el = document.getElementById('pluv-list');
   if (!el) return;
-  const centers = ['SP','SI'];
-  el.innerHTML = centers.map(cid => {
+  el.innerHTML = CENTERS_DATA.map(cObj => {
+    const cid = cObj.id;
     const ps = PLUVIOMETROS.filter(p => p.center === cid);
-    return `<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:var(--tl);margin:14px 0 8px;">${cid==='SP'?'🌿 San Pedro':'🌿 San Ignacio'}</div>
+    return `<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:var(--tl);margin:14px 0 8px;">🌿 ${cObj.nombre}</div>
     <div class="card" style="overflow:hidden;margin-bottom:12px;"><table>
       <thead><tr><th>Nombre</th><th>Zona</th><th>Coordenadas GPS</th><th>Activo</th><th></th></tr></thead>
       <tbody>${ps.map(p=>`
@@ -1420,8 +1433,9 @@ function renderPluvList() {
 function addPluv() {
   const nombre = prompt('Nombre del pluviómetro:');
   if (!nombre) return;
-  const center = prompt('Center (SP o SI):')?.toUpperCase();
-  if (!['SP','SI'].includes(center)) { toast('⚠ Ingresá SP o SI'); return; }
+  const centerIds = CENTERS_DATA.map(c=>c.id).join('/');
+  const center = prompt(`Center (${centerIds}):`)?.toUpperCase();
+  if (!CENTERS_DATA.find(c=>c.id===center)) { toast('⚠ Center inválido. Opciones: '+centerIds); return; }
   PLUVIOMETROS.push({
     id: 'p' + Date.now(), nombre, center,
     zona: prompt('Zona / descripción del punto:') || '—',
@@ -1471,8 +1485,8 @@ function populateTecSelect(selId, centerId, selectedVal) {
 function renderLluviasPage() {
   const el = document.getElementById('lluvias-content');
   if (!el) return;
-  const centerFil = currentRol === 'tec' ? (getUserCenters()[0] || 'SP') : '';
-  const pluvs = PLUVIOMETROS.filter(p => p.activo && (!centerFil || p.center === centerFil));
+  const _ucLluv = getUserCenters();
+  const pluvs = PLUVIOMETROS.filter(p => p.activo && _ucLluv.includes(p.center));
 
   // Últimos 10 registros
   const recent = LLUVIA_REGISTROS.slice().sort((a,b) => b.fecha.localeCompare(a.fecha)).slice(0,20);
@@ -1490,7 +1504,7 @@ function renderLluviasPage() {
           <label class="fl">Pluviómetro <span class="req">*</span></label>
           <select class="fi" id="lluv-pluv">
             <option value="">— Seleccioná —</option>
-            ${pluvs.map(p=>`<option value="${p.id}">${p.nombre} (${p.center==='SP'?'San Pedro':'San Ignacio'} · ${p.zona})</option>`).join('')}
+            ${pluvs.map(p=>`<option value="${p.id}">${p.nombre} (${CENTERS_DATA.find(c=>c.id===p.center)?.nombre||p.center} · ${p.zona})</option>`).join('')}
           </select>
         </div>
         <div class="fgrp">
@@ -1517,12 +1531,13 @@ function renderLluviasPage() {
       </div>
     </div>
 
-    <!-- MAPA DE PUNTOS (simulado) -->
-    <div class="g2" style="margin-bottom:18px;">
+    <!-- MAPA DE PUNTOS (dinámico por centers accesibles) -->
+    <div class="${_ucLluv.length===1?'':'g2'}" style="margin-bottom:18px;">
+      ${CENTERS_DATA.filter(c=>_ucLluv.includes(c.id)).map(c=>`
       <div>
-        <div class="sh"><div class="sh-t" style="font-size:16px;">San Pedro — ${PLUVIOMETROS.filter(p=>p.center==='SP'&&p.activo).length} pluviómetros activos</div></div>
+        <div class="sh"><div class="sh-t" style="font-size:16px;">${c.nombre} — ${PLUVIOMETROS.filter(p=>p.center===c.id&&p.activo).length} pluviómetros activos</div></div>
         <div class="card card-pad">
-          ${PLUVIOMETROS.filter(p=>p.center==='SP'&&p.activo).map(p=>{
+          ${PLUVIOMETROS.filter(p=>p.center===c.id&&p.activo).map(p=>{
             const recs = LLUVIA_REGISTROS.filter(r=>r.pluvId===p.id).sort((a,b)=>b.fecha.localeCompare(a.fecha));
             const last = recs[0];
             return `<div style="display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid #f0f7f0;">
@@ -1532,21 +1547,7 @@ function renderLluviasPage() {
             </div>`;
           }).join('')}
         </div>
-      </div>
-      <div>
-        <div class="sh"><div class="sh-t" style="font-size:16px;">San Ignacio — ${PLUVIOMETROS.filter(p=>p.center==='SI'&&p.activo).length} pluviómetros activos</div></div>
-        <div class="card card-pad">
-          ${PLUVIOMETROS.filter(p=>p.center==='SI'&&p.activo).map(p=>{
-            const recs = LLUVIA_REGISTROS.filter(r=>r.pluvId===p.id).sort((a,b)=>b.fecha.localeCompare(a.fecha));
-            const last = recs[0];
-            return `<div style="display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid #f0f7f0;">
-              <div style="width:10px;height:10px;border-radius:50%;background:${last?'var(--sky)':'#ccc'};flex-shrink:0;"></div>
-              <div style="flex:1;"><div style="font-weight:600;font-size:12px;">${p.nombre}</div><div style="font-size:10px;color:var(--tl);">${p.zona} · ${p.lat}, ${p.lng}</div></div>
-              <div style="text-align:right;font-size:12px;">${last?`<strong>${last.mm} mm</strong><div style="font-size:10px;color:var(--tl);">${last.fecha}</div>`:'<span style="color:#ccc;">Sin registro</span>'}</div>
-            </div>`;
-          }).join('')}
-        </div>
-      </div>
+      </div>`).join('')}
     </div>
 
     <!-- HISTORIAL -->
@@ -1562,7 +1563,7 @@ function renderLluviasPage() {
                 return `<tr>
                   <td><strong>${r.fecha}</strong></td>
                   <td>${p.nombre}</td>
-                  <td>${p.center==='SP'?'San Pedro':'San Ignacio'}</td>
+                  <td>${CENTERS_DATA.find(c=>c.id===p.center)?.nombre||p.center}</td>
                   <td>${p.zona}</td>
                   <td><strong style="color:var(--sky);">${r.mm} mm</strong></td>
                   <td>${r.tecnico}</td>
@@ -1574,8 +1575,7 @@ function renderLluviasPage() {
           </table>`}
     </div>`;
   // Populate técnico dropdown after render
-  const centerFil2 = currentRol === 'tec' ? (getUserCenters()[0] || '') : '';
-  populateTecSelect('lluv-tec', centerFil2, currentUser ? currentUser.nombre : '');
+  populateTecSelect('lluv-tec', _ucLluv.length === 1 ? _ucLluv[0] : '', currentUser ? currentUser.nombre : '');
 }
 
 function saveRainRecord() {
@@ -1729,14 +1729,26 @@ const ROL_SIDEBAR = new Proxy({}, { get: (_, rol) => getRolSidebar(rol) });
 
 // Devuelve los centers a los que el usuario actual tiene acceso
 function getUserCenters() {
-  if (!currentUser) return ['SP','SI'];
-  if (currentUser.rol === 'ger' || currentUser.rol === 'coord_gen') return ['SP','SI'];
-  return currentUser.centers || [];
+  if (!currentUser) return CENTERS_DATA.map(c=>c.id);
+  // Si el usuario tiene centers configurados, respetarlos siempre (independiente del rol)
+  const uCenters = currentUser.centers;
+  if (uCenters && uCenters.length > 0) return uCenters;
+  // Sin configurar: acceso a todos los centers disponibles
+  return CENTERS_DATA.map(c=>c.id);
 }
 
 // Verifica si el usuario puede ver un center específico
 function canAccessCenter(centerId) {
   return getUserCenters().includes(centerId);
+}
+
+// Helper: filtra un array de ítems por el campo .center del usuario actual
+function filterByCenterAccess(arr) {
+  const uc = getUserCenters();
+  // Si tiene acceso a todos los centers, no filtra
+  const allIds = CENTERS_DATA.map(c=>c.id);
+  if (uc.length >= allIds.length && allIds.every(id=>uc.includes(id))) return arr;
+  return arr.filter(item => uc.includes(item.center));
 }
 
 // Login simulado — abre el modal de selección de usuario
@@ -1748,7 +1760,7 @@ function abrirLogin() {
 // Acceso especial a Configuración cuando no hay usuarios todavía
 function entrarConfigSinSesion() {
   // Crear sesión temporal de setup (Gerente)
-  currentUser = { id:'__setup__', nombre:'Setup inicial', rol:'ger', centers:['SP','SI'], iniciales:'⚙️' };
+  currentUser = { id:'__setup__', nombre:'Setup inicial', rol:'ger', centers:[], iniciales:'⚙️' }; // centers:[] = acceso a todos
   currentRol  = 'ger';
   applySession();
   goTo('configuracion');
@@ -1830,7 +1842,7 @@ function applySession() {
   if (uname) uname.textContent = u ? u.nombre : 'Sin sesión';
   refreshRolesDef();
   if (urole) urole.textContent = u
-    ? (ROLES_DEF[rol]?.label || rol) + (rol==='tec' && u.centers?.length ? ' · '+u.centers.map(c=>c==='SP'?'SP':'SI').join('/') : '')
+    ? (ROLES_DEF[rol]?.label || rol) + (u.centers?.length ? ' · '+u.centers.join('/') : '')
     : '';
 
   // Sidebar visibility
@@ -1870,7 +1882,7 @@ function setRol(r) {
   // Set a demo user matching that role
   const demoUser = USUARIOS.find(u => u.rol === sysRol) || {
     id:'demo', nombre:'Demo '+ROLES_DEF[sysRol]?.label,
-    rol:sysRol, centers:['SP','SI'],
+    rol:sysRol, centers:[],
     iniciales: ROLES_DEF[sysRol]?.icon||'?'
   };
   currentUser = demoUser;
@@ -1912,7 +1924,7 @@ function renderProtoForm() {
     <div class="sh">
       <div>
         <div class="sh-t">${isNuevo ? 'Nuevo protocolo' : 'Editar protocolo — ' + p.nombre}</div>
-        <div class="sh-d">${CAMPS[campActual].nombre} · ${p ? (p.center === 'SP' ? 'San Pedro' : 'San Ignacio') : 'San Pedro'}${currentUser ? ' · ' + currentUser.nombre : ''}</div>
+        <div class="sh-d">${CAMPS[campActual].nombre} · ${p ? ((CENTERS_DATA.find(c=>c.id===p.center)?.nombre||p.center)) : 'San Pedro'}${currentUser ? ' · ' + currentUser.nombre : ''}</div>
       </div>
       <button class="btn bo" onclick="goTo('protocolos')">← Volver</button>
     </div>
@@ -1974,7 +1986,9 @@ function renderProtoForm() {
           <div class="fgrp"><label class="fl">Repeticiones (DBCA)</label>
             <select class="fi" id="pf-reps"><option>3</option><option selected>4</option><option>5</option></select></div>
           <div class="fgrp"><label class="fl">Center of Excellence <span class="req">*</span></label>
-            <select class="fi" id="pf-center" onchange="actualizarCodigoPreview();_actualizarTecnicosPorCenter()"><option value="SP">San Pedro (SP)</option><option value="SI">San Ignacio (SI)</option></select></div>
+            <select class="fi" id="pf-center" onchange="actualizarCodigoPreview();_actualizarTecnicosPorCenter()">
+              ${getUserCenters().map(cid=>{const c=CENTERS_DATA.find(x=>x.id===cid);return `<option value="${cid}" ${(!isNuevo&&p.center===cid)?'selected':''}>${c?c.nombre+' ('+cid+')':cid}</option>`;}).join('')}
+            </select></div>
           <div class="fgrp"><label class="fl">Técnico responsable <span class="req">*</span></label>
             <select class="fi" id="pf-tecnico"><option value="">— seleccionar —</option></select></div>
           <div class="fgrp" style="grid-column:1/-1;">
@@ -2408,8 +2422,9 @@ function renderEvalPage() {
 
 // ─── NIVEL 1-HOME (sidebar Evaluaciones) ────────────────────────────────────
 function renderNivel1Home(container) {
-  const optProtos = PROTOS.filter(p=>p.estado==='aprobado')
-    .map(p=>`<option value="${p.id}">${p.nombre} — ${p.center==='SP'?'San Pedro':'San Ignacio'}</option>`).join('');
+  const _ucEval = getUserCenters();
+  const optProtos = PROTOS.filter(p=>p.estado==='aprobado' && _ucEval.includes(p.center))
+    .map(p=>`<option value="${p.id}">${p.nombre} — ${CENTERS_DATA.find(c=>c.id===p.center)?.nombre||p.center}</option>`).join('');
 
   container.innerHTML = `
     <div class="sh">
@@ -2435,10 +2450,10 @@ function renderNivel1Home(container) {
       <table>
         <thead><tr><th>Protocolo</th><th>Center</th><th>Variables programadas</th><th>Avance unid. exp.</th><th>Estado</th><th></th></tr></thead>
         <tbody>
-          ${PROTOS.filter(p=>p.estado==='aprobado').map(p=>`
+          ${PROTOS.filter(p=>p.estado==='aprobado' && _ucEval.includes(p.center)).map(p=>`
             <tr style="cursor:pointer;" onclick="irEvalProtocolo('${p.id}')">
               <td><strong>${p.nombre}</strong><div style="font-size:10px;color:var(--tl);">${p.cultivo}</div></td>
-              <td>${p.center==='SP'?'San Pedro':'San Ignacio'}</td>
+              <td>${CENTERS_DATA.find(c=>c.id===p.center)?.nombre||p.center}</td>
               <td style="font-size:11px;">${p.vars.length} variables · ${[...new Set(p.vars.map(v=>v.valor))].length} fechas</td>
               <td>
                 <div style="font-size:11px;color:var(--tm);margin-bottom:3px;">${p.parcDone}/${p.parcTotal}</div>
@@ -2468,7 +2483,7 @@ function renderNivel1Proto(proto, container) {
     <div class="sh">
       <div>
         <div class="sh-t">Evaluaciones — ${proto.nombre}</div>
-        <div class="sh-d">${TL[proto.tipo]} · ${proto.cultivo} · ${proto.center==='SP'?'San Pedro':'San Ignacio'} · ${proto.trats.length} tratamientos · ${proto.parcTotal} unidades exp.</div>
+        <div class="sh-d">${TL[proto.tipo]} · ${proto.cultivo} · ${CENTERS_DATA.find(c=>c.id===proto.center)?.nombre||proto.center} · ${proto.trats.length} tratamientos · ${proto.parcTotal} unidades exp.</div>
       </div>
       <button class="btn bo" onclick="evalContext={};goTo('evaluaciones')">← Volver</button>
     </div>
@@ -3936,7 +3951,7 @@ function renderDetalleProtocolo() {
           ${EA[p.estado] || ''}
         </div>
         <div class="sh-t">${p.nombre}</div>
-        <div class="sh-d">${TL[p.tipo]} · ${p.cultivo} (${p.variedad}) · ${p.center==='SP'?'San Pedro':'San Ignacio'}${p.tecnico?' · 👤 '+p.tecnico:''}${p.creadoPor?' · '+p.creadoPor:''}</div>
+        <div class="sh-d">${TL[p.tipo]} · ${p.cultivo} (${p.variedad}) · ${CENTERS_DATA.find(c=>c.id===p.center)?.nombre||p.center}${p.tecnico?' · 👤 '+p.tecnico:''}${p.creadoPor?' · '+p.creadoPor:''}</div>
       </div>
       <div style="display:flex;gap:7px;flex-wrap:wrap;">
         ${p.estado==='revision'?`<button class="btn bw" onclick="openProtoForm('editar',selectedProto)">↩ Ver comentarios</button>`:''}
@@ -4004,7 +4019,7 @@ function renderDetalleProtocolo() {
         <div class="sh"><div class="sh-t" style="font-size:15px;">Datos generales</div></div>
         <div class="card card-pad">
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-            ${[['Center',p.center==='SP'?'San Pedro':'San Ignacio'],['Tipo',TL[p.tipo]],['Cultivo',p.cultivo],['Variedad',p.variedad],['Instalación',p.fecha||p.fechaInstalacion||'—'],['Superficie',(p.superficie||'—')+' ha'],['Suelo',p.suelo||p.tipoSuelo||'—'],['Diseño','DBCA · '+(p.reps||'—')+' bloques'],['Técnico',p.creadoPor||'—'],['Estado',EA[p.estado]||p.estado]]
+            ${[['Center',(CENTERS_DATA.find(c=>c.id===p.center)?.nombre||p.center)],['Tipo',TL[p.tipo]],['Cultivo',p.cultivo],['Variedad',p.variedad],['Instalación',p.fecha||p.fechaInstalacion||'—'],['Superficie',(p.superficie||'—')+' ha'],['Suelo',p.suelo||p.tipoSuelo||'—'],['Diseño','DBCA · '+(p.reps||'—')+' bloques'],['Técnico',p.creadoPor||'—'],['Estado',EA[p.estado]||p.estado]]
             .map(([k,v])=>`<div style="background:var(--gp);border-radius:7px;padding:8px 11px;border:1px solid var(--bd);"><div style="font-size:10px;color:var(--tl);text-transform:uppercase;letter-spacing:0.5px;">${k}</div><div style="font-size:13px;font-weight:600;margin-top:2px;">${v}</div></div>`).join('')}
           </div>
         </div>
@@ -4141,13 +4156,14 @@ function renderCentersPage() {
   const el = document.getElementById('centers-page-content');
   if (!el) return;
 
-  // Stats totales dinámicos desde PROTOS
-  const aprobados = PROTOS.filter(p => p.estado === 'aprobado');
+  // Stats totales dinámicos desde PROTOS (solo centers accesibles)
+  const _ucCP = getUserCenters();
+  const aprobados = filterByCenterAccess(PROTOS.filter(p => p.estado === 'aprobado'));
   const totalParcelas = aprobados.reduce((s,p)=>s+p.parcTotal,0);
   const totalDone = aprobados.reduce((s,p)=>s+(p.parcDone||0),0);
   const pct = totalParcelas>0 ? Math.round(totalDone/totalParcelas*100) : 0;
 
-  const centersStats = CENTERS_DATA.map(c => {
+  const centersStats = CENTERS_DATA.filter(c=>_ucCP.includes(c.id)).map(c => {
     const ps = aprobados.filter(p=>p.center===c.id);
     const parc = ps.reduce((s,p)=>s+p.parcTotal,0);
     const done = ps.reduce((s,p)=>s+(p.parcDone||0),0);
@@ -4160,9 +4176,9 @@ function renderCentersPage() {
       <div class="stat sg"><div class="sn">${aprobados.length}</div><div class="sl">Protocolos activos</div></div>
       <div class="stat so"><div class="sn">${totalParcelas}</div><div class="sl">Unid. exp. totales</div></div>
       <div class="stat ss"><div class="sn">${pct}%</div><div class="sl">Avance global</div></div>
-      <div class="stat sp"><div class="sn">${CENTERS_DATA.length}</div><div class="sl">Centers activos</div></div>
+      <div class="stat sp"><div class="sn">${_ucCP.length}</div><div class="sl">Centers activos</div></div>
     </div>
-    <div class="g2">
+    <div class="${_ucCP.length===1?'':'g2'}">
       ${centersStats.map(c => `
         <div class="card" style="cursor:pointer;overflow:hidden;" onclick="goTo('protocolos')">
           <div class="ch" style="background:${c.gradiente||'linear-gradient(135deg,#1a3d1f,#2d6a35)'}">
@@ -4209,7 +4225,7 @@ function renderEstadisticas() {
     </div>
   </div>`;
 
-  const aprobados = PROTOS.filter(p=>p.estado==='aprobado');
+  const aprobados = filterByCenterAccess(PROTOS.filter(p=>p.estado==='aprobado'));
   const conRend = aprobados.filter(p=>p.rendimientos&&p.rendimientos.length>0);
 
   if (aprobados.length === 0) {
@@ -4229,8 +4245,9 @@ function renderEstadisticas() {
   const totalDone = aprobados.reduce((s,p)=>s+(p.parcDone||0),0);
   const pct = totalParcelas>0?Math.round(totalDone/totalParcelas*100):0;
 
-  // Avance por center
-  const centersRows = CENTERS_DATA.map(c=>{
+  // Avance por center (solo accesibles)
+  const _ucStat = getUserCenters();
+  const centersRows = CENTERS_DATA.filter(c=>_ucStat.includes(c.id)).map(c=>{
     const ps=aprobados.filter(p=>p.center===c.id);
     const parc=ps.reduce((s,p)=>s+p.parcTotal,0);
     const done=ps.reduce((s,p)=>s+(p.parcDone||0),0);
@@ -4254,7 +4271,7 @@ function renderEstadisticas() {
       <div class="stat sg"><div class="sn">${aprobados.length}</div><div class="sl">Protocolos activos</div></div>
       <div class="stat so"><div class="sn">${conRend.length}</div><div class="sl">Con resultados de rendimiento</div></div>
       <div class="stat ss"><div class="sn">${pct}%</div><div class="sl">Avance evaluaciones</div><div class="ss2">${totalDone}/${totalParcelas} parcelas</div></div>
-      <div class="stat sp"><div class="sn">${CENTERS_DATA.length}</div><div class="sl">Centers activos</div></div>
+      <div class="stat sp"><div class="sn">${_ucStat.length}</div><div class="sl">Centers activos</div></div>
     </div>
     <div class="g2">
       <div>
@@ -4304,8 +4321,8 @@ function renderInformes() {
   const el = document.getElementById('informes-content');
   if (!el) return;
 
-  const completos = PROTOS.filter(p=>p.pct===100);
-  const enProceso = PROTOS.filter(p=>p.pct>0&&p.pct<100);
+  const completos = filterByCenterAccess(PROTOS.filter(p=>p.pct===100));
+  const enProceso = filterByCenterAccess(PROTOS.filter(p=>p.pct>0&&p.pct<100));
 
   el.innerHTML = `
     <div class="sh">
@@ -4325,7 +4342,7 @@ function renderInformes() {
           ${completos.map(p=>`
             <tr>
               <td><strong>${p.nombre}</strong><div style="font-size:10px;color:var(--tl);">${p.cultivo}</div></td>
-              <td>${p.center==='SP'?'San Pedro':'San Ignacio'}</td>
+              <td>${CENTERS_DATA.find(c=>c.id===p.center)?.nombre||p.center}</td>
               <td>${CAMPS[campActual]?.nombre||'—'}</td>
               <td><span class="pill p-ok">100% completo</span></td>
               <td><span class="pill p-ok">✓ Listo para informe</span></td>
@@ -4337,7 +4354,7 @@ function renderInformes() {
           ${enProceso.map(p=>`
             <tr>
               <td><strong>${p.nombre}</strong><div style="font-size:10px;color:var(--tl);">${p.cultivo}</div></td>
-              <td>${p.center==='SP'?'San Pedro':'San Ignacio'}</td>
+              <td>${CENTERS_DATA.find(c=>c.id===p.center)?.nombre||p.center}</td>
               <td>${CAMPS[campActual]?.nombre||'—'}</td>
               <td><span class="pill p-warn">${p.pct}% evaluado</span></td>
               <td><span class="pill p-none">En proceso</span></td>
@@ -4350,17 +4367,19 @@ function renderInformes() {
 
 
 function updateDashboard() {
-  const aprobados = PROTOS.filter(p => p.estado === 'aprobado');
-  const pendAprobacion = PROTOS.filter(p => p.estado === 'pendiente').length;
+  const aprobados = filterByCenterAccess(PROTOS.filter(p => p.estado === 'aprobado'));
+  const pendAprobacion = filterByCenterAccess(PROTOS.filter(p => p.estado === 'pendiente')).length;
   const totalParcelas = aprobados.reduce((s,p) => s + p.parcTotal, 0);
   const totalDone = aprobados.reduce((s,p) => s + (p.parcDone||0), 0);
   const pct = totalParcelas > 0 ? Math.round(totalDone/totalParcelas*100) : 0;
-  const spCount = aprobados.filter(p=>p.center==='SP').length;
-  const siCount = aprobados.filter(p=>p.center==='SI').length;
-
+  const uc = getUserCenters();
   const set = (id,val) => { const el=document.getElementById(id); if(el) el.textContent=val; };
   set('ds-total', aprobados.length);
-  set('ds-por-center', spCount+' San Pedro · '+siCount+' San Ignacio');
+  const centerCountStr = CENTERS_DATA.map(c=>{
+    const cnt = aprobados.filter(p=>p.center===c.id).length;
+    return cnt+' '+c.nombre;
+  }).join(' · ');
+  set('ds-por-center', centerCountStr);
   set('ds-parcelas', totalParcelas);
   set('ds-pct', pct+'%');
   set('ds-eval-det', totalDone+' / '+totalParcelas+' unid. exp.');
@@ -4399,7 +4418,7 @@ function updateDashboard() {
     tbody.innerHTML = pend.length === 0
       ? '<tr><td colspan="4" style="text-align:center;color:var(--tl);padding:14px;">No hay protocolos pendientes de aprobación</td></tr>'
       : pend.map(function(p){
-      return '<tr><td><strong>'+p.nombre+'</strong></td><td>'+(p.center==='SP'?'San Pedro':'San Ignacio')+'</td><td>'+p.tecnico+'</td>'
+      return '<tr><td><strong>'+p.nombre+'</strong></td><td>'+((CENTERS_DATA.find(c=>c.id===p.center)?.nombre||p.center))+'</td><td>'+p.tecnico+'</td>'
            +'<td><button class="btn bp bs" onclick="openProtoDetalle(\''+p.id+'\')">Revisar</button></td></tr>';
     }).join('')
   }
@@ -4605,32 +4624,30 @@ function renderUsersList() {
   const rolColors = { ger:'var(--pur)', coord_gen:'var(--gm)', tec:'var(--sky)' };
   const rolPills  = { ger:'p-pur', coord_gen:'p-ok', tec:'p-sky' };
   const rolLabel  = { ger:'Gerente', coord_gen:'Coordinador General', tec:'Técnico de campo' };
-  const byCenter = {};
-  USUARIOS.forEach(u => {
-    const k = u.center || 'Sin asignar';
-    if (!byCenter[k]) byCenter[k] = [];
-    byCenter[k].push(u);
-  });
-  el.innerHTML = Object.entries(byCenter).map(([center, us]) =>
-    `<div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:1px;color:var(--tl);margin:12px 0 7px;">${center}</div>`
-    + us.map(u => {
-      const initials = u.nombre.split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase();
-      const bg = rolColors[u.rol] || 'var(--tm)';
-      const pill = rolPills[u.rol] || 'p-none';
-      return `<div class="uc">
-        <div class="uc-av" style="background:${bg}">${initials}</div>
-        <div style="flex:1;">
-          <div style="font-weight:700;">${u.nombre}</div>
-          <div style="font-size:11px;color:var(--tm);">
-            <span class="pill ${pill}">${rolLabel[u.rol]||u.rol}</span>
-            · ${u.center} · ${u.email||'Sin email'}
-          </div>
+  el.innerHTML = USUARIOS.map(u => {
+    const initials = u.nombre.split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase();
+    const bg = rolColors[u.rol] || 'var(--tm)';
+    const pill = rolPills[u.rol] || 'p-none';
+    // Resolver label de centers del usuario
+    const allCenterIds = CENTERS_DATA.map(c=>c.id);
+    const uCenters = u.centers || (u.center ? [u.center] : allCenterIds);
+    const hasAll = uCenters.length >= allCenterIds.length && allCenterIds.every(id=>uCenters.includes(id));
+    const centersLabel = hasAll ? 'Todos los centers'
+      : uCenters.map(id => CENTERS_DATA.find(c=>c.id===id)?.nombre || id).join(', ');
+    return `<div class="uc">
+      <div class="uc-av" style="background:${bg}">${initials}</div>
+      <div style="flex:1;">
+        <div style="font-weight:700;">${u.nombre}</div>
+        <div style="font-size:11px;color:var(--tm);">
+          <span class="pill ${pill}">${rolLabel[u.rol]||u.rol}</span>
+          · <span style="color:var(--gd);">🌿 ${centersLabel}</span>
+          · ${u.email||'Sin email'}
         </div>
-        <button class="btn bo bs" onclick="editUser('${u.id}')">✏️ Editar</button>
-        <button class="btn bd2 bs" onclick="deleteUser('${u.id}')">✕</button>
+      </div>
+      <button class="btn bo bs" onclick="editUser('${u.id}')">✏️ Editar</button>
+      <button class="btn bd2 bs" onclick="deleteUser('${u.id}')">✕</button>
       </div>`;
-    }).join('')
-  ).join('');
+  }).join('');
 }
 
 function normalizeRol(r) {
@@ -4643,35 +4660,83 @@ function normalizeRol(r) {
   return map[r] || r;
 }
 
+function nuevoUsuarioModal() {
+  document.getElementById('mu-id').value = '';
+  document.getElementById('mu-nombre').value = '';
+  document.getElementById('mu-email').value = '';
+  document.getElementById('mu-pin').value = '';
+  document.getElementById('mu-rol').value = 'tec';
+  renderUserCentersCheckboxes([]); // todos por defecto
+  document.getElementById('mo-user-title').textContent = 'Nuevo usuario';
+  openMo('mo-user');
+}
+
+// Renderiza los checkboxes de centers en el modal de usuario
+function renderUserCentersCheckboxes(selectedIds) {
+  const container = document.getElementById('mu-centers-list');
+  if (!container) return;
+  const allIds = CENTERS_DATA.map(c=>c.id);
+  // Opción "Todos"
+  const todosChecked = !selectedIds || selectedIds.length === 0 || (selectedIds.length >= allIds.length && allIds.every(id=>selectedIds.includes(id)));
+  container.innerHTML = `
+    <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;padding:5px 8px;border-radius:6px;background:var(--sl2,#f0f4f1);">
+      <input type="checkbox" id="mu-center-all" style="width:15px;height:15px;"
+        ${todosChecked?'checked':''}
+        onchange="
+          const all=this.checked;
+          document.querySelectorAll('.mu-center-cb').forEach(cb=>cb.checked=all);
+          document.querySelectorAll('.mu-center-cb').forEach(cb=>cb.disabled=all);
+        ">
+      <strong>🌍 Todos los centers</strong>
+    </label>
+    ${CENTERS_DATA.map(c=>`
+    <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;padding:5px 8px 5px 22px;border-radius:6px;">
+      <input type="checkbox" class="mu-center-cb" value="${c.id}" style="width:15px;height:15px;"
+        ${todosChecked ? 'checked disabled' : (selectedIds||[]).includes(c.id)?'checked':''}
+        onchange="
+          const cbs=[...document.querySelectorAll('.mu-center-cb')];
+          const allChk=cbs.every(x=>x.checked);
+          document.getElementById('mu-center-all').checked=allChk;
+        ">
+      ${c.icono||'🌿'} ${c.nombre}
+    </label>`).join('')}`;
+}
+
 function saveUser() {
   const nombre = document.getElementById('mu-nombre')?.value?.trim();
   const email  = document.getElementById('mu-email')?.value?.trim().toLowerCase();
   const pin    = document.getElementById('mu-pin')?.value?.trim();
   const rol    = normalizeRol(document.getElementById('mu-rol')?.value);
-  const center = document.getElementById('mu-center')?.value;
+  // Leer centers seleccionados
+  const allChecked = document.getElementById('mu-center-all')?.checked;
+  let centers;
+  if (allChecked) {
+    centers = CENTERS_DATA.map(c=>c.id); // todos
+  } else {
+    centers = [...document.querySelectorAll('.mu-center-cb:checked')].map(cb=>cb.value);
+    if (!centers.length) centers = CENTERS_DATA.map(c=>c.id); // fallback: todos
+  }
   if (!nombre) { toast('⚠ El nombre es obligatorio'); return; }
   if (!email)  { toast('⚠ El correo es obligatorio'); return; }
   const editId = document.getElementById('mu-id')?.value;
   if (!editId && !pin) { toast('⚠ El PIN es obligatorio para nuevos usuarios'); return; }
   if (pin && (!/^\d{4}$/.test(pin))) { toast('⚠ El PIN debe ser exactamente 4 dígitos numéricos'); return; }
-  // Verificar email único
   const emailDup = USUARIOS.find(x => x.email?.toLowerCase()===email && x.id!==editId);
   if (emailDup) { toast('⚠ Ya existe un usuario con ese correo'); return; }
   if (editId) {
     const u = USUARIOS.find(x=>x.id===editId);
     if (u) {
-      u.nombre=nombre; u.email=email; u.rol=rol; u.center=center;
-      if (pin) u.pin = pin; // Solo actualiza PIN si se ingresó uno nuevo
+      u.nombre=nombre; u.email=email; u.rol=rol; u.centers=centers;
+      if (pin) u.pin = pin;
     }
   } else {
-    USUARIOS.push({ id:'u'+Date.now(), nombre, email, pin, rol, center });
+    USUARIOS.push({ id:'u'+Date.now(), nombre, email, pin, rol, centers });
   }
   closeMo('mo-user');
   document.getElementById('mu-pin').value = '';
   renderUsersList();
   guardarDatos();
   toast('✓ Usuario guardado');
-  // Si estábamos en modo setup, pedir que inicien sesión con el usuario real
   if (currentUser?.id === '__setup__') {
     currentUser = null;
     currentRol = 'ger';
@@ -4688,12 +4753,10 @@ function editUser(id) {
   document.getElementById('mu-id').value = u.id;
   document.getElementById('mu-nombre').value = u.nombre;
   document.getElementById('mu-email').value = u.email||'';
-  document.getElementById('mu-pin').value = ''; // No mostrar PIN guardado por seguridad
+  document.getElementById('mu-pin').value = '';
   document.getElementById('mu-rol').value = u.rol;
-  document.getElementById('mu-center').value = u.center||'Ambos';
+  renderUserCentersCheckboxes(u.centers||[]);
   document.getElementById('mo-user-title').textContent = 'Editar usuario';
-  // Indicar que PIN es opcional en edición
-  const pinLabel = document.querySelector('label[for="mu-pin"]') || document.querySelector('#mu-pin')?.previousElementSibling;
   openMo('mo-user');
 }
 
@@ -6555,7 +6618,7 @@ function generarCodigoEnsayo(center, tipoId, campId, excludeProtoId) {
  * Actualiza el campo de código en el formulario de protocolo (en tiempo real)
  */
 function actualizarCodigoPreview() {
-  const center = document.getElementById('pf-center')?.value || 'SP';
+  const center = document.getElementById('pf-center')?.value || getUserCenters()[0] || '';
   const tipo   = document.getElementById('pf-tipo')?.value   || '';
   const camp   = campActual;
   const el     = document.getElementById('pf-codigo-preview');
@@ -6566,7 +6629,7 @@ function actualizarCodigoPreview() {
 }
 
 function _actualizarTecnicosPorCenter() {
-  const center = document.getElementById('pf-center')?.value || 'SP';
+  const center = document.getElementById('pf-center')?.value || getUserCenters()[0] || '';
   const sel = document.getElementById('pf-tecnico');
   if (!sel) return;
   const tecActual = sel.value;
@@ -6581,7 +6644,7 @@ function imprimirProtocolo() {
   const win = window.open('', '_blank');
   const bloques = getBloques(p);
   const fechaHoy = new Date().toLocaleDateString('es-BO', {day:'2-digit',month:'long',year:'numeric'});
-  const centerNombre = p.center === 'SP' ? 'San Pedro de Ycuamandiyú' : 'San Ignacio de Velasco';
+  const centerNombre = (CENTERS_DATA.find(c=>c.id===p.center)?.nombreCompleto||CENTERS_DATA.find(c=>c.id===p.center)?.nombre||p.center);
   const tipoLabel = (TIPOS_ENSAYO.find(t=>t.id===p.tipo)||{}).label || p.tipo || '—';
 
   // Croquis con diseño tipo RCBD — encabezado de columnas = tratamientos
@@ -6869,7 +6932,7 @@ function imprimirEvaluaciones(protoId) {
   if (!p) { toast('⚠ No se encontró el protocolo'); return; }
   const win = window.open('', '_blank');
   const fechaHoy = new Date().toLocaleDateString('es-BO', {day:'2-digit',month:'long',year:'numeric'});
-  const centerNombre = p.center==='SP' ? 'San Pedro de Ycuamandiyú' : 'San Ignacio de Velasco';
+  const centerNombre = (CENTERS_DATA.find(c=>c.id===p.center)?.nombreCompleto||CENTERS_DATA.find(c=>c.id===p.center)?.nombre||p.center);
 
   // Agrupar evaluaciones por variable y bloque
   const bloques = getBloques(p);
@@ -6979,7 +7042,7 @@ function imprimirEvaluacionIndividual(protoId, evalKey, parcKey) {
   if (!p) return;
   const win = window.open('', '_blank');
   const fechaHoy = new Date().toLocaleDateString('es-BO', {day:'2-digit',month:'long',year:'numeric'});
-  const centerNombre = p.center==='SP' ? 'San Pedro de Ycuamandiyú' : 'San Ignacio de Velasco';
+  const centerNombre = (CENTERS_DATA.find(c=>c.id===p.center)?.nombreCompleto||CENTERS_DATA.find(c=>c.id===p.center)?.nombre||p.center);
 
   // Parsear evalKey: proto.id-bloque-ti-varDDS
   const parts = evalKey.replace(protoId+'-','').split('-');
@@ -7066,7 +7129,7 @@ function _recolectarFormProto() {
   const reps       = parseInt(document.getElementById('pf-reps')?.value || '4');
   const suelo      = document.getElementById('pf-suelo')?.value?.trim() || '';
   const objetivo   = document.getElementById('pf-objetivo')?.value?.trim() || '';
-  const center     = document.getElementById('pf-center')?.value || 'SP';
+  const center     = document.getElementById('pf-center')?.value || getUserCenters()[0] || '';
   const tecnico    = document.getElementById('pf-tecnico')?.value || '';
 
   const trats = [];
@@ -7373,7 +7436,7 @@ function buildInformeHTML(protos) {
       <div class="proto-header">
         <div class="proto-code">${proto.id}</div>
         <h2 class="proto-title">${proto.nombre}</h2>
-        <div class="proto-meta">${getTL(proto.tipo)} &nbsp;·&nbsp; ${proto.cultivo} — ${proto.variedad} &nbsp;·&nbsp; ${proto.center==='SP'?'San Pedro':'San Ignacio'} &nbsp;·&nbsp; ${proto.reps} bloques DBCA &nbsp;·&nbsp; ${proto.trats.length} tratamientos</div>
+        <div class="proto-meta">${getTL(proto.tipo)} &nbsp;·&nbsp; ${proto.cultivo} — ${proto.variedad} &nbsp;·&nbsp; ${CENTERS_DATA.find(c=>c.id===proto.center)?.nombre||proto.center} &nbsp;·&nbsp; ${proto.reps} bloques DBCA &nbsp;·&nbsp; ${proto.trats.length} tratamientos</div>
       </div>
 
       <!-- Objetivo -->
@@ -7564,7 +7627,7 @@ function buildInformeHTML(protos) {
     </div>
     <div class="cover-meta-item">
       <div class="cover-meta-label">Centers</div>
-      <div class="cover-meta-value">San Pedro · San Ignacio</div>
+      <div class="cover-meta-value">${CENTERS_DATA.map(c=>c.nombre).join(' · ')}</div>
     </div>
   </div>
 
@@ -7574,7 +7637,7 @@ function buildInformeHTML(protos) {
     ${protos.map((p,i)=>`
     <div class="indice-item">
       <span><span class="indice-num">${i+1}.</span> ${p.nombre} &nbsp;<span style="color:#888;font-size:9px;">${p.id}</span></span>
-      <span style="color:#888;">${p.cultivo} · ${p.center==='SP'?'San Pedro':'San Ignacio'}</span>
+      <span style="color:#888;">${p.cultivo} · ${CENTERS_DATA.find(c=>c.id===p.center)?.nombre||p.center}</span>
     </div>`).join('')}
   </div>` : ''}
 </div>
@@ -7601,8 +7664,10 @@ function renderVisionGlobal() {
   const filEstado  = document.getElementById('vg-fil-estado')?.value  || '';
 
   // ── Todos los protocolos aprobados (filtrados) ─────────────────────────────
+  const userCentersVG = getUserCenters();
   const aprobados = PROTOS.filter(p => {
     if (p.estado !== 'aprobado') return false;
+    if (!userCentersVG.includes(p.center)) return false; // acceso por center
     if (filCultivo && p.cultivo !== filCultivo) return false;
     if (filCenter  && p.center  !== filCenter)  return false;
     return true;
@@ -7640,7 +7705,7 @@ function renderVisionGlobal() {
   // ── Alertas: evaluaciones vencidas o próximas ──────────────────────────────
   const hoy = new Date(); hoy.setHours(0,0,0,0);
   const alertas = [];
-  PROTOS.filter(p => p.estado === 'aprobado').forEach(proto => {
+  PROTOS.filter(p => p.estado === 'aprobado' && userCentersVG.includes(p.center)).forEach(proto => {
     if (filCultivo && proto.cultivo !== filCultivo) return;
     if (filCenter  && proto.center  !== filCenter)  return;
     // Buscar evaluaciones con fecha programada en EVAL_STATE_PROG o PARC_DATA
@@ -7703,7 +7768,7 @@ function renderVisionGlobal() {
       <div style="font-size:14px;font-weight:600;">Sin protocolos aprobados para los filtros seleccionados</div>
       <div style="font-size:12px;margin-top:6px;">Ajustá los filtros o aprobá protocolos para verlos aquí.</div>
     </div>` : protoStatsFil.map(({ proto, bloques, unidades, evaluadas, total, pct }) => {
-    const centerNombre = proto.center === 'SP' ? 'San Pedro' : proto.center === 'SI' ? 'San Ignacio' : proto.center || '';
+    const centerNombre = (CENTERS_DATA.find(c=>c.id===proto.center)?.nombre) || proto.center || '';
     const barColor = pct === 100 ? '#388e3c' : pct > 0 ? '#f57c00' : '#bdbdbd';
     const barBg    = pct === 100 ? '#e8f5e9' : pct > 0 ? '#fff3e0' : '#f5f5f5';
 
@@ -7805,10 +7870,9 @@ function renderVisionGlobal() {
       <option value="">Todos los cultivos</option>
       ${cultivosUniq.map(c=>`<option value="${c}"${filCultivo===c?' selected':''}>${c}</option>`).join('')}
     </select>
-    <select class="us" id="vg-fil-center" onchange="renderVisionGlobal()" style="font-size:12px;padding:5px 8px;">
+    <select class="us" id="vg-fil-center" onchange="renderVisionGlobal()" style="font-size:12px;padding:5px 8px;${userCentersVG.length<=1?'display:none;':''}">
       <option value="">Todos los centers</option>
-      <option value="SP"${filCenter==='SP'?' selected':''}>San Pedro</option>
-      <option value="SI"${filCenter==='SI'?' selected':''}>San Ignacio</option>
+      ${CENTERS_DATA.filter(c=>userCentersVG.includes(c.id)).map(c=>`<option value="${c.id}"${filCenter===c.id?' selected':''}>${c.nombre}</option>`).join('')}
     </select>
     <select class="us" id="vg-fil-estado" onchange="renderVisionGlobal()" style="font-size:12px;padding:5px 8px;">
       <option value="">Todos los avances</option>
@@ -7869,7 +7933,18 @@ function cargarDatos() {
     const data = JSON.parse(raw);
     if (data.ROLES_DATA)      ROLES_DATA.splice(0, Infinity, ...data.ROLES_DATA);
     if (data.PERMISOS_STATE)  Object.assign(PERMISOS_STATE, data.PERMISOS_STATE);
-    if (data.USUARIOS)        USUARIOS.splice(0, Infinity, ...data.USUARIOS.map(u => ({...u, rol: normalizeRol(u.rol)})));
+    if (data.USUARIOS)        USUARIOS.splice(0, Infinity, ...data.USUARIOS.map(u => {
+      const normalized = {...u, rol: normalizeRol(u.rol)};
+      // Migrar campo legacy center (string) a centers (array)
+      if (!normalized.centers || !normalized.centers.length) {
+        if (normalized.center && normalized.center !== 'Ambos') {
+          normalized.centers = [normalized.center];
+        } else {
+          normalized.centers = []; // vacío = acceso a todos
+        }
+      }
+      return normalized;
+    }));
     if (data.CAMPS)           Object.assign(CAMPS, data.CAMPS);
     if (data.CULTIVOS)        CULTIVOS.splice(0, Infinity, ...data.CULTIVOS);
     if (data.MEDIDAS)         MEDIDAS.splice(0, Infinity, ...data.MEDIDAS);
@@ -7978,7 +8053,7 @@ setTimeout(() => {
   if (!currentUser) {
     if (USUARIOS.length === 0) {
       // Sin usuarios: acceso temporal de Gerente para crear el primer usuario
-      currentUser = { id:'__setup__', nombre:'Configuración inicial', rol:'ger', centers:['SP','SI'], iniciales:'⚙️' };
+      currentUser = { id:'__setup__', nombre:'Configuración inicial', rol:'ger', centers:[], iniciales:'⚙️' }; // centers:[] = acceso a todos
       currentRol = 'ger';
       applySession();
       toast('👋 Modo configuración — Creá tus usuarios en Configuración → Usuarios');
