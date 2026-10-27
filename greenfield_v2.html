@@ -1491,7 +1491,7 @@ function deletePluv(id) {
 function populateTecSelect(selId, centerId, selectedVal) {
   const sel = document.getElementById(selId);
   if (!sel) return;
-  const tecs = USUARIOS.filter(u => u.rol === 'tec' && (!centerId || (u.centers||[]).includes(centerId)));
+  const tecs = getTecnicos(centerId);
   sel.innerHTML = '<option value="">— Seleccionar técnico —</option>' +
     tecs.map(u => `<option value="${u.nombre}" ${selectedVal===u.nombre?'selected':''}>${u.nombre}</option>`).join('');
   if (!tecs.length) sel.innerHTML = '<option value="">— Sin técnicos para este center —</option>';
@@ -2418,7 +2418,7 @@ function addEvalProg() {
       <div class="eval-vars-grid">${varsHtml}</div>
       <div style="margin-top:10px;display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
         <span style="font-size:11px;color:var(--tm);">Técnico:</span>
-        <select class="fi" class="ev-tec-sel" style="width:auto;">${USUARIOS.filter(u=>u.rol==='tec').map(u=>`<option value="${u.id}">${u.nombre}</option>`).join('')||'<option>— Sin técnicos —</option>'}</select>
+        <select class="fi" class="ev-tec-sel" style="width:auto;">${getTecnicos().map(u=>`<option value="${u.id}">${u.nombre}</option>`).join('')||'<option>— Sin técnicos —</option>'}</select>
         <span style="font-size:11px;color:var(--tm);">Recordatorio:</span>
         <select class="fi" style="width:auto;"><option>1 día antes</option><option selected>2 días antes</option><option>3 días antes</option><option>7 días antes</option></select>
       </div>
@@ -3252,7 +3252,7 @@ function renderNivel3(proto, container) {
             <div class="fgrp"><label class="fl">Fecha de evaluación <span class="req">*</span></label><input class="fi" id="eval-fecha" type="date" value="${new Date().toISOString().slice(0,10)}"></div>
             <div class="fgrp"><label class="fl">Técnico responsable</label>
               <select class="fi" id="eval-tecnico">
-                ${USUARIOS.filter(u=>u.rol==='tec').map(u=>`<option value="${u.id}">${u.nombre}</option>`).join('') || '<option value="">— Sin técnicos registrados —</option>'}
+                ${getTecnicos().map(u=>`<option value="${u.id}">${u.nombre}</option>`).join('') || '<option value="">— Sin técnicos registrados —</option>'}
               </select></div>
           </div>
 
@@ -5906,6 +5906,18 @@ function tienePermiso(permisoId) {
   return PERMISOS_STATE[permisoId]?.[rol] || false;
 }
 
+// Retorna true si un usuario puede actuar como técnico de campo
+// (tiene permiso registrar_eval, independientemente del nombre de su rol)
+function esTecnico(u) {
+  if (!u) return false;
+  return PERMISOS_STATE['registrar_eval']?.[u.rol] === true;
+}
+
+// Retorna usuarios que pueden actuar como técnicos, opcionalmente filtrados por center
+function getTecnicos(centerId) {
+  return USUARIOS.filter(u => esTecnico(u) && (!centerId || !u.centers?.length || (u.centers||[]).includes(centerId)));
+}
+
 // Mapeo de módulos a etiquetas legibles
 const MODULO_LABELS = {
   'dashboard':'Dashboard', 'campanias':'Campañas', 'centers':'Centers',
@@ -6721,7 +6733,7 @@ function _actualizarTecnicosPorCenter() {
   const sel = document.getElementById('pf-tecnico');
   if (!sel) return;
   const tecActual = sel.value;
-  const tecs = USUARIOS.filter(u => u.rol === 'tec' && (!u.center || u.center === center));
+  const tecs = getTecnicos(center);
   sel.innerHTML = '<option value="">— seleccionar —</option>' +
     tecs.map(u => `<option value="${u.nombre}"${u.nombre === tecActual ? ' selected' : ''}>${u.nombre}</option>`).join('');
 }
