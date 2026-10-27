@@ -916,6 +916,16 @@ textarea.fi{resize:vertical;min-height:65px;}
         <div class="fgrp fgr"><label class="fl">ID interno (sin espacios) <span class="req">*</span></label><input class="fi" type="text" id="mr-id-nuevo" placeholder="Ej: asist_campo" oninput="this.value=this.value.replace(/[^a-z0-9_]/g,'')"></div>
         <div class="fgrp fgr"><label class="fl">Ícono (emoji)</label><input class="fi" type="text" id="mr-icon" placeholder="🌱" maxlength="4" style="width:80px;"></div>
         <div class="fgrp fgr"><label class="fl">Color de identificación</label><input class="fi" type="color" id="mr-color" value="#1565c0" style="width:80px;height:36px;padding:2px;"></div>
+        <div class="fgrp" id="mr-heredar-wrap" style="grid-column:1/-1;">
+          <label class="fl">Heredar permisos de <span style="font-weight:400;color:var(--txt2)">(rol base de referencia)</span></label>
+          <select class="fi" id="mr-heredar" style="margin-top:4px;">
+            <option value="">— Sin herencia (todos los permisos desactivados) —</option>
+            <option value="tec">🌿 Técnico (tec)</option>
+            <option value="coord_gen">📋 Coordinador General (coord_gen)</option>
+            <option value="ger">🏢 Gerente (ger)</option>
+          </select>
+          <div style="font-size:11px;color:var(--txt2);margin-top:4px;">Los permisos se copian del rol elegido. Puedes ajustarlos después en la tabla de permisos.</div>
+        </div>
         <div class="fgrp" style="grid-column:1/-1;">
           <label class="fl">¿Tiene acceso administrativo completo?</label>
           <label style="display:flex;align-items:center;gap:8px;margin-top:4px;font-size:13px;cursor:pointer;">
@@ -6034,6 +6044,8 @@ function abrirNuevoRolModal() {
   document.getElementById('mr-icon').value = '👤';
   document.getElementById('mr-color').value = '#1565c0';
   document.getElementById('mr-admin').checked = false;
+  document.getElementById('mr-heredar').value = 'tec';
+  document.getElementById('mr-heredar-wrap').style.display = '';
   document.getElementById('mo-rol-title').textContent = 'Nuevo rol';
   openMo('mo-rol-nuevo');
 }
@@ -6058,8 +6070,13 @@ function saveNuevoRol() {
       pages: esAdmin ? [...ALL_PAGES] : ['evaluaciones','parcelas','lluvias'],
       sidebar: esAdmin ? [...ALL_SIDEBAR] : ['evaluaciones','parcelas','lluvias'],
     });
-    // Inicializar permisos para el nuevo rol
-    PERMISOS_DEF.forEach(p => { if (!PERMISOS_STATE[p.id]) PERMISOS_STATE[p.id]={}; PERMISOS_STATE[p.id][id] = false; });
+    // Inicializar permisos para el nuevo rol, heredando del rol base si se eligió uno
+    const rolHeredar = document.getElementById('mr-heredar')?.value || '';
+    PERMISOS_DEF.forEach(p => {
+      if (!PERMISOS_STATE[p.id]) PERMISOS_STATE[p.id] = {};
+      // Copiar el permiso del rol base heredado; si no hay herencia, poner false
+      PERMISOS_STATE[p.id][id] = rolHeredar ? (PERMISOS_STATE[p.id][rolHeredar] === true) : false;
+    });
   }
   closeMo('mo-rol-nuevo');
   guardarDatos();
@@ -6078,6 +6095,7 @@ function editarRol(id) {
   document.getElementById('mr-icon').value = r.icon;
   document.getElementById('mr-color').value = r.color.startsWith('#') ? r.color : '#1565c0';
   document.getElementById('mr-admin').checked = r.esAdmin || false;
+  document.getElementById('mr-heredar-wrap').style.display = 'none'; // no aplica al editar
   document.getElementById('mo-rol-title').textContent = 'Editar rol';
   openMo('mo-rol-nuevo');
 }
