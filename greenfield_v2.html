@@ -1705,12 +1705,31 @@ function abrirLogin() {
   openMo('mo-login');
 }
 
+// Acceso especial a Configuración cuando no hay usuarios todavía
+function entrarConfigSinSesion() {
+  // Crear sesión temporal de setup (Gerente)
+  currentUser = { id:'__setup__', nombre:'Setup inicial', rol:'ger', centers:['SP','SI'], iniciales:'⚙️' };
+  currentRol  = 'ger';
+  applySession();
+  goTo('configuracion');
+  // Abrir tab de usuarios automáticamente
+  setTimeout(() => {
+    const tab = document.querySelector('.cfg-tab[data-tab="cfg-users"]');
+    if (tab) tab.click();
+    toast('⚙️ Modo configuración inicial — creá tu primer usuario');
+  }, 200);
+}
+
 function renderLoginModal() {
   const lista = document.getElementById('login-user-list');
   if (!lista) return;
   if (!USUARIOS.length) {
-    lista.innerHTML = `<div style="text-align:center;padding:24px;color:var(--tl);font-size:13px;">
-      No hay usuarios registrados. <br>Creá usuarios en <strong>Configuración → Usuarios</strong>.
+    lista.innerHTML = `<div style="text-align:center;padding:24px;font-size:13px;">
+      <div style="font-size:32px;margin-bottom:10px;">⚙️</div>
+      <div style="color:var(--tl);margin-bottom:14px;">No hay usuarios registrados.<br>Primero configurá la app.</div>
+      <button class="btn bp" onclick="closeMo('mo-login');entrarConfigSinSesion();">
+        → Ir a Configuración inicial
+      </button>
     </div>`;
     return;
   }
