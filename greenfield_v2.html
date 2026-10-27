@@ -7992,6 +7992,7 @@ function guardarDatos() {
   try {
     const data = {
       USUARIOS, CAMPS, CULTIVOS, MEDIDAS, TIPOS_ENSAYO,
+      CATALOGO: CATALOGO.map(p => ({...p})),
       PLUVIOMETROS, LLUVIA_REGISTROS, campActual,
       ROLES_DATA: ROLES_DATA.map(r => ({...r, pages:[...r.pages], sidebar:[...r.sidebar]})),
       PERMISOS_STATE: JSON.parse(JSON.stringify(PERMISOS_STATE)),
@@ -8028,6 +8029,7 @@ function cargarDatos() {
       return normalized;
     }));
     if (data.CAMPS)           Object.assign(CAMPS, data.CAMPS);
+    if (data.CATALOGO)        CATALOGO.splice(0, Infinity, ...data.CATALOGO);
     if (data.CULTIVOS)        CULTIVOS.splice(0, Infinity, ...data.CULTIVOS);
     if (data.MEDIDAS)         MEDIDAS.splice(0, Infinity, ...data.MEDIDAS);
     if (data.TIPOS_ENSAYO)    TIPOS_ENSAYO.splice(0, Infinity, ...data.TIPOS_ENSAYO);
