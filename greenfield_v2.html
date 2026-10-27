@@ -944,6 +944,8 @@ textarea.fi{resize:vertical;min-height:65px;}
         <div class="fgrp"><label class="fl">Concentración</label><input class="fi" type="text" id="mp-conc" placeholder="ej. 1×10⁸ UFC/g"></div>
         <div class="fgrp"><label class="fl">Unidad de venta</label>
           <select class="fi" id="mp-unidad"><option value="kg">kg</option><option value="litro">litro</option></select></div>
+        <div class="fgrp"><label class="fl">Empresa / Fabricante</label><input class="fi" type="text" id="mp-empresa" placeholder="ej. Koppert Biological Systems"></div>
+        <div class="fgrp"><label class="fl">Comercializador en Bolivia</label><input class="fi" type="text" id="mp-comercializador" placeholder="ej. Greenfield SRL"></div>
       </div>
     </div>
     <div class="mf">
@@ -4850,7 +4852,7 @@ function renderCatList() {
     return;
   }
   el.innerHTML = `<div class="card"><table>
-    <thead><tr><th>Nombre comercial</th><th>Ingrediente activo</th><th>Concentración</th><th>Unidad</th><th>Costo (Bs)</th><th>Tipo</th><th></th></tr></thead>
+    <thead><tr><th>Nombre comercial</th><th>Ingrediente activo</th><th>Concentración</th><th>Unidad</th><th>Costo (Bs)</th><th>Tipo</th><th>Fabricante</th><th>Comercializador BO</th><th></th></tr></thead>
     <tbody>${CATALOGO.map(p=>`
       <tr>
         <td><strong>${p.nombre}</strong></td>
@@ -4859,6 +4861,8 @@ function renderCatList() {
         <td>${p.unidad}</td>
         <td><strong>${p.costo} Bs/${p.unidad==='kg'?'kg':'L'}</strong></td>
         <td>${tipoBadge(p.tipo)}</td>
+        <td style="font-size:12px;">${p.empresa||'—'}</td>
+        <td style="font-size:12px;">${p.comercializador||'—'}</td>
         <td><div style="display:flex;gap:5px;">
           <button class="btn bo bs" onclick="editProd('${p.id}')">✏️</button>
           <button class="btn bd2 bs" onclick="deleteProd('${p.id}')">✕</button>
@@ -4875,9 +4879,11 @@ function saveProd() {
   const prod = {
     id: editId || 'c'+Date.now(),
     nombre, ia,
-    conc:   document.getElementById('mp-conc')?.value||'',
-    tipo:   document.getElementById('mp-tipo')?.value||'bio',
-    unidad: document.getElementById('mp-unidad')?.value||'kg',
+    conc:           document.getElementById('mp-conc')?.value||'',
+    tipo:           document.getElementById('mp-tipo')?.value||'bio',
+    unidad:         document.getElementById('mp-unidad')?.value||'kg',
+    empresa:        document.getElementById('mp-empresa')?.value?.trim()||'',
+    comercializador:document.getElementById('mp-comercializador')?.value?.trim()||'',
   };
   if (editId) {
     const idx = CATALOGO.findIndex(x=>x.id===editId);
@@ -4903,6 +4909,8 @@ function editProd(id) {
     document.getElementById('mp-conc').value = p.conc||'';
     document.getElementById('mp-tipo').value = p.tipo;
     document.getElementById('mp-unidad').value = p.unidad;
+    document.getElementById('mp-empresa').value = p.empresa||'';
+    document.getElementById('mp-comercializador').value = p.comercializador||'';
     document.getElementById('mo-prod-title').textContent = 'Editar producto';
   }, 0);
 }
@@ -4962,6 +4970,8 @@ function openProdModal(editId) {
     document.getElementById('mp-nombre').value = '';
     document.getElementById('mp-ia').value = '';
     document.getElementById('mp-conc').value = '';
+    document.getElementById('mp-empresa').value = '';
+    document.getElementById('mp-comercializador').value = '';
     document.getElementById('mo-prod-title').textContent = 'Nuevo producto al catálogo';
   }
   openMo('mo-prod');
