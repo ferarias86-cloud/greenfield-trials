@@ -298,13 +298,27 @@ textarea.fi{resize:vertical;min-height:65px;}
   <div class="sb-sec">Sistema</div>
   <button class="ni" data-page="configuracion"><span class="ni-ic">⚙️</span>Configuración</button>
   <div class="sb-bot">
-    <div class="ub" onclick="abrirLogin()" style="cursor:pointer;border-radius:8px;padding:6px 8px;transition:background .15s;" onmouseenter="this.style.background='var(--gp)'" onmouseleave="this.style.background=''">
+    <!-- Mini-menú de usuario (visible cuando hay sesión) -->
+    <div id="user-menu" style="display:none;position:absolute;bottom:70px;left:12px;right:12px;background:var(--bg);border:1.5px solid var(--bd);border-radius:10px;box-shadow:0 4px 18px rgba(0,0,0,.13);z-index:200;padding:6px 0;">
+      <div style="padding:10px 14px 8px;border-bottom:1px solid var(--bd);">
+        <div style="font-weight:600;font-size:13px;color:var(--tx);" id="um-nombre">—</div>
+        <div style="font-size:11px;color:var(--tl);" id="um-email">—</div>
+        <div style="font-size:11px;color:var(--tl);" id="um-rol">—</div>
+      </div>
+      <button onclick="cerrarSesionUser()" style="width:100%;padding:9px 14px;text-align:left;background:none;border:none;color:var(--tx);font-size:13px;cursor:pointer;display:flex;align-items:center;gap:8px;" onmouseenter="this.style.background='var(--gp)'" onmouseleave="this.style.background=''">
+        🔓 Cerrar sesión
+      </button>
+      <button onclick="cambiarUsuario()" style="width:100%;padding:9px 14px;text-align:left;background:none;border:none;color:var(--tx);font-size:13px;cursor:pointer;display:flex;align-items:center;gap:8px;" onmouseenter="this.style.background='var(--gp)'" onmouseleave="this.style.background=''">
+        🔄 Cambiar usuario
+      </button>
+    </div>
+    <div class="ub" onclick="toggleUserMenu()" style="cursor:pointer;border-radius:8px;padding:6px 8px;transition:background .15s;" onmouseenter="this.style.background='var(--gp)'" onmouseleave="this.style.background=''">
       <div class="ua" id="av" style="background:var(--gm)">?</div>
       <div style="flex:1;min-width:0;">
         <div class="un" id="uname">Sin sesión</div>
         <div class="ur" id="urole">Haga clic para ingresar</div>
       </div>
-      <span style="font-size:11px;color:var(--tl);">🔐</span>
+      <span id="ub-icon" style="font-size:11px;color:var(--tl);">🔐</span>
     </div>
   </div>
 </aside>
@@ -1757,6 +1771,53 @@ function abrirLogin() {
   openMo('mo-login');
 }
 
+function toggleUserMenu() {
+  if (currentUser) {
+    // Hay sesión: mostrar/ocultar mini-menú de perfil
+    const menu = document.getElementById('user-menu');
+    if (!menu) return;
+    const isOpen = menu.style.display !== 'none';
+    menu.style.display = isOpen ? 'none' : 'block';
+    // Cerrar al hacer clic fuera
+    if (!isOpen) {
+      setTimeout(() => {
+        document.addEventListener('click', function closeMenu(e) {
+          if (!menu.contains(e.target) && !e.target.closest('.ub')) {
+            menu.style.display = 'none';
+          }
+          document.removeEventListener('click', closeMenu);
+        });
+      }, 50);
+    }
+  } else {
+    // Sin sesión: abrir login
+    abrirLogin();
+  }
+}
+
+function cerrarSesionUser() {
+  document.getElementById('user-menu').style.display = 'none';
+  currentUser = null;
+  currentRol  = null;
+  // Limpiar UI de sesión
+  const av    = document.getElementById('av');
+  const uname = document.getElementById('uname');
+  const urole = document.getElementById('urole');
+  const icon  = document.getElementById('ub-icon');
+  if (av)    { av.textContent = '?'; av.style.background = 'var(--gm)'; }
+  if (uname) uname.textContent = 'Sin sesión';
+  if (urole) urole.textContent = 'Haga clic para ingresar';
+  if (icon)  icon.textContent = '🔐';
+  guardarDatos();
+  abrirLogin();
+  toast('✓ Sesión cerrada');
+}
+
+function cambiarUsuario() {
+  document.getElementById('user-menu').style.display = 'none';
+  abrirLogin();
+}
+
 // Acceso especial a Configuración cuando no hay usuarios todavía
 function entrarConfigSinSesion() {
   // Crear sesión temporal de setup (Gerente)
@@ -1844,6 +1905,17 @@ function applySession() {
   if (urole) urole.textContent = u
     ? (ROLES_DEF[rol]?.label || rol) + (u.centers?.length ? ' · '+u.centers.join('/') : '')
     : '';
+  // Actualizar ícono del footer y mini-menú
+  const ubIcon = document.getElementById('ub-icon');
+  if (ubIcon) ubIcon.textContent = u ? '▲' : '🔐';
+  if (u) {
+    const umNombre = document.getElementById('um-nombre');
+    const umEmail  = document.getElementById('um-email');
+    const umRol    = document.getElementById('um-rol');
+    if (umNombre) umNombre.textContent = u.nombre;
+    if (umEmail)  umEmail.textContent  = u.email || '';
+    if (umRol)    umRol.textContent    = (ROLES_DEF[rol]?.label || rol) + (u.centers?.length ? ' · Centers: '+u.centers.join('/') : ' · Todos los centers');
+  }
 
   // Sidebar visibility
   document.querySelectorAll('.ni[data-page]').forEach(btn => {
