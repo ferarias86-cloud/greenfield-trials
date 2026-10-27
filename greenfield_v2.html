@@ -1077,7 +1077,7 @@ textarea.fi{resize:vertical;min-height:65px;}
           </select>
         </div>
       </div>
-      <div style="border-top:1px solid var(--bd);padding-top:14px;">
+      <div id="mc-fen-wrap" style="border-top:1px solid var(--bd);padding-top:14px;">
         <div style="display:flex;align-items:center;justify-content:space-between;margin-bottom:10px;">
           <div>
             <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.8px;color:var(--tm);">Etapas fenológicas</div>
@@ -5578,6 +5578,7 @@ function openModalNuevoCultivoEspecie() {
   document.getElementById('mc-habito-wrap').style.display = 'none';
   document.getElementById('mo-cultivo-title').textContent = 'Nuevo cultivo';
   document.getElementById('mc-fen-desc').textContent = 'Definí las etapas de desarrollo de este cultivo. Se aplicarán a todas sus variedades.';
+  document.getElementById('mc-fen-wrap').style.display = '';
   renderFenStages();
   openMo('mo-cultivo');
 }
@@ -5602,14 +5603,13 @@ function openModalNuevaVariedad(cultivoFijo) {
     return;
   }
   sel.innerHTML = cultivosUnicos.map(c => `<option value="${c}"${cultivoFijo===c?' selected':''}>${c}</option>`).join('');
-  // Mostrar campos de variedad
+  // Mostrar campos de variedad, ocultar etapas (son del cultivo, no de la variedad)
   document.getElementById('mc-variedad-wrap').style.display = '';
   document.getElementById('mc-empresa-wrap').style.display = '';
   document.getElementById('mc-ciclo-wrap').style.display = '';
   document.getElementById('mc-habito-wrap').style.display = '';
+  document.getElementById('mc-fen-wrap').style.display = 'none';
   document.getElementById('mo-cultivo-title').textContent = 'Nueva variedad';
-  document.getElementById('mc-fen-desc').textContent = 'Etapas fenológicas propias de esta variedad (opcional — si quedan vacías se usan las del cultivo).';
-  renderFenStages();
   openMo('mo-cultivo');
 }
 
@@ -5759,6 +5759,7 @@ function editCultivo(id) {
     document.getElementById('mc-habito-wrap').style.display = 'none';
     document.getElementById('mo-cultivo-title').textContent = 'Editar cultivo';
     document.getElementById('mc-fen-desc').textContent = 'Etapas de desarrollo del cultivo.';
+    document.getElementById('mc-fen-wrap').style.display = '';
   } else {
     // Editar variedad: select + campos
     document.getElementById('mc-cultivo-input-wrap').style.display = 'none';
@@ -5775,7 +5776,7 @@ function editCultivo(id) {
     document.getElementById('mc-ciclo').value    = c.ciclo||'';
     document.getElementById('mc-habito').value   = c.habito||'Determinado';
     document.getElementById('mo-cultivo-title').textContent = 'Editar variedad';
-    document.getElementById('mc-fen-desc').textContent = 'Etapas propias de esta variedad (opcional).';
+    document.getElementById('mc-fen-wrap').style.display = 'none';
   }
   renderFenStages();
   openMo('mo-cultivo');
