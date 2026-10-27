@@ -371,7 +371,7 @@ textarea.fi{resize:vertical;min-height:65px;}
       </div>
       <div class="sh"><div class="sh-t">Accesos rápidos</div></div>
       <div class="g2">
-        <button class="btn bp" style="justify-content:center;padding:14px;" onclick="openProtoForm('nuevo',null)">➕ Nuevo protocolo</button>
+        <button id="btn-nuevo-proto-dash" class="btn bp" style="justify-content:center;padding:14px;" onclick="openProtoForm('nuevo',null)">➕ Nuevo protocolo</button>
         <button class="btn bo" style="justify-content:center;padding:14px;" onclick="goTo('evaluaciones')">📋 Registrar evaluación</button>
         <button class="btn bo" style="justify-content:center;padding:14px;" onclick="renderResultados(selectedProto);goTo('resultados')">📈 Ver resultados</button>
         <button class="btn bo" style="justify-content:center;padding:14px;" onclick="goTo('estadisticas')">📉 Estadísticas</button>
@@ -404,7 +404,7 @@ textarea.fi{resize:vertical;min-height:65px;}
         <option value="">Todos los tipos</option>
       </select>
       <input id="fil-q" style="padding:5px 11px;border:1.5px solid var(--bd);border-radius:20px;font-size:11px;font-family:'DM Sans',sans-serif;outline:none;min-width:160px;" placeholder="🔍 Buscar..." oninput="renderProtos()">
-      <button class="btn bp" onclick="openProtoForm('nuevo',null)">➕ Nuevo protocolo</button>
+      <button id="btn-nuevo-proto" class="btn bp" onclick="openProtoForm('nuevo',null)">➕ Nuevo protocolo</button>
     </div>
   </div>
   <div id="proto-list"></div>
@@ -1924,8 +1924,13 @@ function applySession() {
     btn.style.display = ROL_SIDEBAR[rol]?.includes(btn.dataset.page) ? 'flex' : 'none';
   });
   document.querySelectorAll('.ni[onclick*="openProtoForm"]').forEach(btn => {
-    btn.style.display = (rol === 'ger' || rol === 'coord_gen') ? 'flex' : 'none';
+    btn.style.display = tienePermiso('crear_protocolos') ? 'flex' : 'none';
   });
+  const puedeCrearProto = tienePermiso('crear_protocolos');
+  const btnNuevoProto = document.getElementById('btn-nuevo-proto');
+  if (btnNuevoProto) btnNuevoProto.style.display = puedeCrearProto ? '' : 'none';
+  const btnNuevoProtoDash = document.getElementById('btn-nuevo-proto-dash');
+  if (btnNuevoProtoDash) btnNuevoProtoDash.style.display = puedeCrearProto ? '' : 'none';
 
   // Redirigir si la página actual no es accesible
   const activePg = document.querySelector('.pg.active');
@@ -4029,8 +4034,8 @@ function renderDetalleProtocolo() {
       </div>
       <div style="display:flex;gap:7px;flex-wrap:wrap;">
         ${p.estado==='revision'?`<button class="btn bw" onclick="openProtoForm('editar',selectedProto)">↩ Ver comentarios</button>`:''}
-        ${['ger','coord_gen'].includes(currentUser?.rol)?`<button class="btn bo" onclick="openProtoForm('editar',selectedProto)">✏️ Editar</button>`:''}
-        ${['ger','coord_gen'].includes(currentUser?.rol)?`<button class="btn bd2" onclick="deleteProto('${p.id}')">🗑 Eliminar</button>`:''}
+        ${tienePermiso('crear_protocolos')?`<button class="btn bo" onclick="openProtoForm('editar',selectedProto)">✏️ Editar</button>`:''}
+        ${tienePermiso('crear_protocolos')?`<button class="btn bd2" onclick="deleteProto('${p.id}')">🗑 Eliminar</button>`:''}
         <button class="btn bo" onclick="irEvalProtocolo('${p.id}')">📋 Evaluaciones</button>
         <button class="btn bo" onclick="if(selectedProto?.estado==='aprobado'){goTo('parcelas')}else{toast('🔒 El protocolo debe estar aprobado para ver el croquis de evaluación')}">📍 Croquis</button>
         <button class="btn bp" onclick="goTo('resultados')">📈 Resultados</button>
