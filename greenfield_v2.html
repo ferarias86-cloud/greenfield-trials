@@ -624,9 +624,37 @@ textarea.fi{resize:vertical;min-height:65px;}
 
 <!-- Modal Login -->
 <div class="mo" id="mo-login">
-  <div class="mb" style="max-width:380px;">
+  <div class="mb" style="max-width:360px;">
     <div class="mh"><div class="mt2">🔐 Iniciar sesión</div></div>
-    <div id="login-user-list" style="padding:8px 0 4px;max-height:380px;overflow-y:auto;"></div>
+    <div class="mbody" id="login-body">
+      <!-- estado: form -->
+      <div id="login-form-state">
+        <div style="text-align:center;margin-bottom:18px;">
+          <div style="font-size:38px;margin-bottom:6px;">🌿</div>
+          <div style="font-size:13px;color:var(--tl);">Greenfield · Trials CoE</div>
+        </div>
+        <div id="login-fields">
+        <div style="margin-bottom:12px;">
+          <label class="fl">Correo electrónico</label>
+          <input id="login-email" type="email" class="fi" placeholder="usuario@greenfield.com.bo"
+            onkeydown="if(event.key==='Enter')document.getElementById('login-pin').focus()">
+        </div>
+        <div style="margin-bottom:18px;">
+          <label class="fl">PIN (4 dígitos)</label>
+          <input id="login-pin" type="password" class="fi" maxlength="4" inputmode="numeric"
+            pattern="[0-9]*" placeholder="••••"
+            onkeydown="if(event.key==='Enter')doLogin()"
+            style="letter-spacing:6px;font-size:20px;text-align:center;">
+        </div>
+        <button class="btn bp" style="width:100%;padding:11px;" onclick="doLogin()">Ingresar →</button>
+        </div>
+        <div id="login-error" style="display:none;text-align:center;color:#c62828;font-size:12px;margin-top:10px;padding:8px;background:#ffebee;border-radius:7px;"></div>
+        <div id="login-no-users" style="display:none;text-align:center;padding:16px 0 4px;">
+          <div style="font-size:12px;color:var(--tl);margin-bottom:12px;">No hay usuarios registrados.<br>Primero configurá la app.</div>
+          <button class="btn bp" onclick="closeMo('mo-login');entrarConfigSinSesion();">⚙️ Configuración inicial</button>
+        </div>
+      </div>
+    </div>
   </div>
 </div>
 
@@ -832,7 +860,19 @@ textarea.fi{resize:vertical;min-height:65px;}
       <input type="hidden" id="mu-id">
       <div class="fg">
         <div class="fgrp fgr"><label class="fl">Nombre completo <span class="req">*</span></label><input class="fi" type="text" id="mu-nombre" placeholder="Ing. Nombre Apellido"></div>
-        <div class="fgrp fgr"><label class="fl">Email</label><input class="fi" type="email" id="mu-email" placeholder="nombre@greenfield.bo"></div>
+        <div class="fgrp fgr"><label class="fl">Correo electrónico <span class="req">*</span></label><input class="fi" type="email" id="mu-email" placeholder="nombre@greenfield.com.bo"></div>
+        <div class="fgrp fgr">
+          <label class="fl">PIN de acceso (4 dígitos) <span class="req">*</span></label>
+          <div style="display:flex;gap:8px;align-items:center;">
+            <input class="fi" type="password" id="mu-pin" maxlength="4" inputmode="numeric"
+              pattern="[0-9]*" placeholder="••••" style="letter-spacing:4px;font-size:18px;text-align:center;max-width:100px;">
+            <button type="button" class="btn bo bs" style="font-size:11px;white-space:nowrap;"
+              onclick="const p=document.getElementById('mu-pin');p.type=p.type==='password'?'text':'password'">👁 Ver</button>
+            <button type="button" class="btn bo bs" style="font-size:11px;white-space:nowrap;"
+              onclick="document.getElementById('mu-pin').value=Math.floor(1000+Math.random()*9000)">🎲 Generar</button>
+          </div>
+          <div style="font-size:10.5px;color:var(--tl);margin-top:4px;">Solo números. El usuario deberá recordar este PIN para ingresar.</div>
+        </div>
         <div class="fgrp"><label class="fl">Rol</label>
           <select class="fi" id="mu-rol">
             <option value="ger">Gerente</option>
@@ -1721,44 +1761,55 @@ function entrarConfigSinSesion() {
 }
 
 function renderLoginModal() {
-  const lista = document.getElementById('login-user-list');
-  if (!lista) return;
-  if (!USUARIOS.length) {
-    lista.innerHTML = `<div style="text-align:center;padding:24px;font-size:13px;">
-      <div style="font-size:32px;margin-bottom:10px;">⚙️</div>
-      <div style="color:var(--tl);margin-bottom:14px;">No hay usuarios registrados.<br>Primero configurá la app.</div>
-      <button class="btn bp" onclick="closeMo('mo-login');entrarConfigSinSesion();">
-        → Ir a Configuración inicial
-      </button>
-    </div>`;
+  // Sistema de correo + PIN
+  const noUsersDiv = document.getElementById('login-no-users');
+  const errEl      = document.getElementById('login-error');
+  const emailEl    = document.getElementById('login-email');
+  const pinEl      = document.getElementById('login-pin');
+  // Limpiar estado previo
+  if (errEl)    { errEl.style.display = 'none'; errEl.textContent = ''; }
+  if (emailEl)  emailEl.value = '';
+  if (pinEl)    pinEl.value   = '';
+  // Mostrar u ocultar sección sin-usuarios
+  if (noUsersDiv) noUsersDiv.style.display = !USUARIOS.length ? 'block' : 'none';
+  // Ocultar campos del formulario si no hay usuarios
+  const formFields = document.getElementById('login-fields');
+  if (formFields) formFields.style.display = !USUARIOS.length ? 'none' : '';
+  setTimeout(() => emailEl?.focus(), 150);
+}
+
+function doLogin() {
+  const email = document.getElementById('login-email')?.value?.trim().toLowerCase();
+  const pin   = document.getElementById('login-pin')?.value?.trim();
+  const errEl = document.getElementById('login-error');
+  const showErr = (msg) => { if (errEl) { errEl.textContent = msg; errEl.style.display = 'block'; } };
+  if (!email) { showErr('Ingresá tu correo electrónico.'); return; }
+  if (!pin)   { showErr('Ingresá tu PIN de 4 dígitos.'); return; }
+  const u = USUARIOS.find(x => x.email?.toLowerCase() === email && x.pin === pin);
+  if (!u) {
+    showErr('Correo o PIN incorrecto. Verificá tus datos.');
+    document.getElementById('login-pin').value = '';
+    setTimeout(() => document.getElementById('login-pin')?.focus(), 50);
     return;
   }
-  lista.innerHTML = USUARIOS.map(u => `
-    <div onclick="loginAs('${u.id}')" style="display:flex;align-items:center;gap:12px;padding:10px 14px;
-      border-radius:9px;cursor:pointer;border:1.5px solid var(--bd);margin-bottom:7px;
-      background:#fff;transition:all 0.13s;" onmouseover="this.style.borderColor='var(--gm)'"
-      onmouseout="this.style.borderColor='var(--bd)'">
-      <div style="width:38px;height:38px;border-radius:50%;background:${ROLES_DEF[u.rol]?.color||'var(--gm)'};
-        display:flex;align-items:center;justify-content:center;font-weight:700;color:#fff;font-size:14px;flex-shrink:0;">
-        ${u.iniciales||u.nombre.split(' ').map(w=>w[0]).join('').slice(0,2).toUpperCase()}
-      </div>
-      <div style="flex:1;min-width:0;">
-        <div style="font-weight:700;font-size:13px;">${u.nombre}</div>
-        <div style="font-size:11px;color:var(--tl);">${ROLES_DEF[u.rol]?.label||u.rol}
-          ${u.rol==='tec' && u.centers?.length ? ' · ' + u.centers.map(c=>c==='SP'?'San Pedro':'San Ignacio').join(', ') : ''}
-        </div>
-      </div>
-      <div style="font-size:18px;">${ROLES_DEF[u.rol]?.icon||'👤'}</div>
-    </div>`).join('');
+  if (errEl) errEl.style.display = 'none';
+  u.rol = normalizeRol(u.rol);
+  currentUser = u;
+  currentRol  = u.rol;
+  guardarDatos();
+  closeMo('mo-login');
+  applySession();
+  toast('✓ Bienvenido, ' + u.nombre.split(' ')[0] + '!');
 }
 
 function loginAs(userId) {
+  // Alias legacy, no se usa en el nuevo flujo
   const u = USUARIOS.find(x => x.id === userId);
   if (!u) return;
-  u.rol = normalizeRol(u.rol); // migrar rol viejo si aplica
+  u.rol = normalizeRol(u.rol);
   currentUser = u;
   currentRol  = u.rol;
-  guardarDatos(); // persistir migración
+  guardarDatos();
   closeMo('mo-login');
   applySession();
   toast('✓ Sesión iniciada como ' + u.nombre);
@@ -4594,18 +4645,29 @@ function normalizeRol(r) {
 
 function saveUser() {
   const nombre = document.getElementById('mu-nombre')?.value?.trim();
-  const email  = document.getElementById('mu-email')?.value?.trim();
+  const email  = document.getElementById('mu-email')?.value?.trim().toLowerCase();
+  const pin    = document.getElementById('mu-pin')?.value?.trim();
   const rol    = normalizeRol(document.getElementById('mu-rol')?.value);
   const center = document.getElementById('mu-center')?.value;
   if (!nombre) { toast('⚠ El nombre es obligatorio'); return; }
+  if (!email)  { toast('⚠ El correo es obligatorio'); return; }
   const editId = document.getElementById('mu-id')?.value;
+  if (!editId && !pin) { toast('⚠ El PIN es obligatorio para nuevos usuarios'); return; }
+  if (pin && (!/^\d{4}$/.test(pin))) { toast('⚠ El PIN debe ser exactamente 4 dígitos numéricos'); return; }
+  // Verificar email único
+  const emailDup = USUARIOS.find(x => x.email?.toLowerCase()===email && x.id!==editId);
+  if (emailDup) { toast('⚠ Ya existe un usuario con ese correo'); return; }
   if (editId) {
     const u = USUARIOS.find(x=>x.id===editId);
-    if (u) { u.nombre=nombre; u.email=email; u.rol=rol; u.center=center; }
+    if (u) {
+      u.nombre=nombre; u.email=email; u.rol=rol; u.center=center;
+      if (pin) u.pin = pin; // Solo actualiza PIN si se ingresó uno nuevo
+    }
   } else {
-    USUARIOS.push({ id:'u'+Date.now(), nombre, email, rol, center });
+    USUARIOS.push({ id:'u'+Date.now(), nombre, email, pin, rol, center });
   }
   closeMo('mo-user');
+  document.getElementById('mu-pin').value = '';
   renderUsersList();
   guardarDatos();
   toast('✓ Usuario guardado');
@@ -4615,7 +4677,7 @@ function saveUser() {
     currentRol = 'ger';
     setTimeout(() => {
       abrirLogin();
-      toast('✅ Usuario creado — ahora iniciá sesión con tu cuenta');
+      toast('✅ Usuario creado — ahora iniciá sesión con tu correo y PIN');
     }, 400);
   }
 }
@@ -4626,9 +4688,12 @@ function editUser(id) {
   document.getElementById('mu-id').value = u.id;
   document.getElementById('mu-nombre').value = u.nombre;
   document.getElementById('mu-email').value = u.email||'';
+  document.getElementById('mu-pin').value = ''; // No mostrar PIN guardado por seguridad
   document.getElementById('mu-rol').value = u.rol;
-  document.getElementById('mu-center').value = u.center;
+  document.getElementById('mu-center').value = u.center||'Ambos';
   document.getElementById('mo-user-title').textContent = 'Editar usuario';
+  // Indicar que PIN es opcional en edición
+  const pinLabel = document.querySelector('label[for="mu-pin"]') || document.querySelector('#mu-pin')?.previousElementSibling;
   openMo('mo-user');
 }
 
