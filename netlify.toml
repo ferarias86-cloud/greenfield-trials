@@ -1,0 +1,4 @@
+[[redirects]]
+  from = "/"
+  to = "/greenfield_v2.html"
+  status = 200
