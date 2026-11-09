@@ -582,24 +582,8 @@ textarea.fi{resize:vertical;min-height:65px;}
 
       <!-- NOTIFICACIONES -->
       <div class="cfg-pg" id="cfg-notif">
-        <div class="sh"><div><div class="sh-t">Notificaciones</div><div class="sh-d">Todos los checkboxes son opcionales. Configurá quién recibe cada alerta.</div></div></div>
-        <div class="card"><table>
-          <thead><tr><th>Evento</th><th style="text-align:center">Técnico</th><th style="text-align:center">Coordinador</th><th style="text-align:center">Gerente</th></tr></thead>
-          <tbody>
-            <tr><td>Variable programada vence hoy</td><td style="text-align:center"><input type="checkbox" checked></td><td style="text-align:center"><input type="checkbox" checked></td><td style="text-align:center"><input type="checkbox"></td></tr>
-            <tr><td>Variable programada próxima (recordatorio)</td><td style="text-align:center"><input type="checkbox" checked></td><td style="text-align:center"><input type="checkbox" checked></td><td style="text-align:center"><input type="checkbox"></td></tr>
-            <tr><td>Protocolo enviado a aprobación</td><td style="text-align:center"><input type="checkbox"></td><td style="text-align:center"><input type="checkbox"></td><td style="text-align:center"><input type="checkbox" checked></td></tr>
-            <tr><td>Protocolo aprobado</td><td style="text-align:center"><input type="checkbox"></td><td style="text-align:center"><input type="checkbox" checked></td><td style="text-align:center"><input type="checkbox"></td></tr>
-            <tr><td>Protocolo devuelto con comentarios</td><td style="text-align:center"><input type="checkbox"></td><td style="text-align:center"><input type="checkbox" checked></td><td style="text-align:center"><input type="checkbox"></td></tr>
-            <tr><td>Parcela evaluada registrada</td><td style="text-align:center"><input type="checkbox"></td><td style="text-align:center"><input type="checkbox" checked></td><td style="text-align:center"><input type="checkbox"></td></tr>
-            <tr><td>Todas las variables de una fecha completadas</td><td style="text-align:center"><input type="checkbox"></td><td style="text-align:center"><input type="checkbox" checked></td><td style="text-align:center"><input type="checkbox" checked></td></tr>
-            <tr><td>Protocolo 100% evaluado</td><td style="text-align:center"><input type="checkbox"></td><td style="text-align:center"><input type="checkbox" checked></td><td style="text-align:center"><input type="checkbox" checked></td></tr>
-            <tr><td>Día de campo próximo</td><td style="text-align:center"><input type="checkbox" checked></td><td style="text-align:center"><input type="checkbox" checked></td><td style="text-align:center"><input type="checkbox" checked></td></tr>
-            <tr><td>Informe final disponible</td><td style="text-align:center"><input type="checkbox"></td><td style="text-align:center"><input type="checkbox" checked></td><td style="text-align:center"><input type="checkbox" checked></td></tr>
-          </tbody>
-        </table>
-        <div style="padding:12px 14px;display:flex;justify-content:flex-end;"><button class="btn bp bs" onclick="toast('✓ Preferencias de notificación guardadas')">Guardar preferencias</button></div>
-        </div>
+        <div class="sh"><div><div class="sh-t">Notificaciones</div><div class="sh-d">Configurá qué eventos notifica cada rol. Los cambios se guardan automáticamente.</div></div></div>
+        <div class="card" id="notif-tabla-wrap"><!-- renderizado por renderNotifTable() --></div>
       </div>
 
       <!-- DATOS Y RESPALDO -->
@@ -1648,6 +1632,7 @@ function showCfg(id, btn) {
   if (id === 'tipos') renderTiposList();
   if (id === 'roles') renderRolesSection();
   if (id === 'medidas') renderMedidasList();
+  if (id === 'notif') renderNotifTable();
 }
 
 function buildCroquis() {
@@ -5890,6 +5875,22 @@ const PERMISOS_DEF = [
 
 // Estado dinámico de permisos: { permiso_id: { rol_id: bool } }
 let PERMISOS_STATE = {};
+
+// Eventos de notificación disponibles y sus defaults por rol base
+const NOTIF_EVENTOS = [
+  { id:'var_hoy',       label:'Variable programada vence hoy',              defaults:{ ger:false, coord_gen:true,  tec:true  } },
+  { id:'var_prox',      label:'Variable programada próxima (recordatorio)', defaults:{ ger:false, coord_gen:true,  tec:true  } },
+  { id:'proto_envio',   label:'Protocolo enviado a aprobación',             defaults:{ ger:true,  coord_gen:false, tec:false } },
+  { id:'proto_aprob',   label:'Protocolo aprobado',                         defaults:{ ger:false, coord_gen:true,  tec:false } },
+  { id:'proto_devuelto',label:'Protocolo devuelto con comentarios',         defaults:{ ger:false, coord_gen:true,  tec:false } },
+  { id:'parcela_eval',  label:'Parcela evaluada registrada',                defaults:{ ger:false, coord_gen:true,  tec:false } },
+  { id:'vars_completas',label:'Todas las variables de una fecha completadas',defaults:{ ger:true,  coord_gen:true,  tec:false } },
+  { id:'proto_100',     label:'Protocolo 100% evaluado',                    defaults:{ ger:true,  coord_gen:true,  tec:false } },
+  { id:'dia_campo',     label:'Día de campo próximo',                       defaults:{ ger:true,  coord_gen:true,  tec:true  } },
+  { id:'informe_final', label:'Informe final disponible',                   defaults:{ ger:true,  coord_gen:true,  tec:false } },
+];
+// Estado dinámico de notificaciones: { evento_id: { rol_id: bool } }
+let NOTIF_STATE = {};
 function initPermisosState() {
   PERMISOS_DEF.forEach(p => {
     if (!PERMISOS_STATE[p.id]) {
@@ -5926,6 +5927,41 @@ function esTecnico(u) {
 // Retorna usuarios que pueden actuar como técnicos, opcionalmente filtrados por center
 function getTecnicos(centerId) {
   return USUARIOS.filter(u => esTecnico(u) && (!centerId || !u.centers?.length || (u.centers||[]).includes(centerId)));
+}
+
+// Inicializar NOTIF_STATE con defaults, respetando valores ya guardados
+function initNotifState() {
+  NOTIF_EVENTOS.forEach(ev => {
+    if (!NOTIF_STATE[ev.id]) NOTIF_STATE[ev.id] = {};
+    ROLES_DATA.forEach(r => {
+      if (NOTIF_STATE[ev.id][r.id] === undefined) {
+        // Usar default del rol base si existe, sino false
+        NOTIF_STATE[ev.id][r.id] = ev.defaults[r.id] !== undefined ? ev.defaults[r.id] : false;
+      }
+    });
+  });
+}
+
+// Renderiza la tabla de notificaciones con columnas dinámicas por ROLES_DATA
+function renderNotifTable() {
+  initNotifState();
+  const wrap = document.getElementById('notif-tabla-wrap');
+  if (!wrap) return;
+  const roles = ROLES_DATA;
+  const thCols = roles.map(r => `<th style="text-align:center;min-width:90px">${r.icon||''} ${r.label}</th>`).join('');
+  const rows = NOTIF_EVENTOS.map(ev => {
+    const celdas = roles.map(r => {
+      const checked = NOTIF_STATE[ev.id]?.[r.id] ? 'checked' : '';
+      return `<td style="text-align:center"><input type="checkbox" ${checked}
+        onchange="NOTIF_STATE['${ev.id}']['${r.id}']=this.checked;guardarDatos();"></td>`;
+    }).join('');
+    return `<tr><td>${ev.label}</td>${celdas}</tr>`;
+  }).join('');
+  wrap.innerHTML = `
+    <table>
+      <thead><tr><th>Evento</th>${thCols}</tr></thead>
+      <tbody>${rows}</tbody>
+    </table>`;
 }
 
 // Mapeo de módulos a etiquetas legibles
@@ -8032,6 +8068,7 @@ function guardarDatos() {
       PLUVIOMETROS, LLUVIA_REGISTROS, campActual,
       ROLES_DATA: ROLES_DATA.map(r => ({...r, pages:[...r.pages], sidebar:[...r.sidebar]})),
       PERMISOS_STATE: JSON.parse(JSON.stringify(PERMISOS_STATE)),
+      NOTIF_STATE: JSON.parse(JSON.stringify(NOTIF_STATE)),
       BITACORA: BITACORA.map(b => ({...b})),
       PROTOS: PROTOS.map(p => ({...p})),
       CENTERS_DATA: CENTERS_DATA.map(c => ({...c})),
@@ -8052,6 +8089,7 @@ function cargarDatos() {
     const data = JSON.parse(raw);
     if (data.ROLES_DATA)      ROLES_DATA.splice(0, Infinity, ...data.ROLES_DATA);
     if (data.PERMISOS_STATE)  Object.assign(PERMISOS_STATE, data.PERMISOS_STATE);
+    if (data.NOTIF_STATE)     Object.assign(NOTIF_STATE, data.NOTIF_STATE);
     if (data.USUARIOS)        USUARIOS.splice(0, Infinity, ...data.USUARIOS.map(u => {
       const normalized = {...u, rol: normalizeRol(u.rol)};
       // Migrar campo legacy center (string) a centers (array)
