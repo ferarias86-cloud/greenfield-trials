@@ -958,7 +958,7 @@ textarea.fi{resize:vertical;min-height:65px;}
         <div class="fgrp">
           <label class="fl">Centers con acceso <span class="req">*</span></label>
           <div id="mu-centers-list" style="display:flex;flex-direction:column;gap:6px;padding:8px 0;"></div>
-          <div style="font-size:10.5px;color:var(--tl);margin-top:2px;">Seleccioná uno o más centers. Sin selección = acceso a todos.</div>
+          <div style="font-size:10.5px;color:var(--tl);margin-top:2px;">Seleccioná "Todos los centers" para acceso completo, o marcá solo los que corresponden.</div>
         </div>
       </div>
     </div>
@@ -1848,10 +1848,12 @@ const ROL_SIDEBAR = new Proxy({}, { get: (_, rol) => getRolSidebar(rol) });
 // Devuelve los centers a los que el usuario actual tiene acceso
 function getUserCenters() {
   if (!currentUser) return CENTERS_DATA.map(c=>c.id);
-  // Si el usuario tiene centers configurados, respetarlos siempre (independiente del rol)
   const uCenters = currentUser.centers;
+  // Array vacío o no configurado: sin acceso (configuración incompleta)
+  // Array con IDs: acceso exactamente a esos centers
+  // Para acceso total, guardar todos los IDs explícitamente: ["SP","SI"]
   if (uCenters && uCenters.length > 0) return uCenters;
-  // Sin configurar: acceso a todos los centers disponibles
+  // Sin centers configurados: acceso a todos (admin/gerente sin restricción)
   return CENTERS_DATA.map(c=>c.id);
 }
 
@@ -5551,6 +5553,7 @@ function renderUserCentersCheckboxes(selectedIds) {
   if (!container) return;
   const allIds = CENTERS_DATA.map(c=>c.id);
   // Opción "Todos"
+  // "Todos" marcado si: no hay configuración, array vacío, o tiene todos los IDs
   const todosChecked = !selectedIds || selectedIds.length === 0 || (selectedIds.length >= allIds.length && allIds.every(id=>selectedIds.includes(id)));
   container.innerHTML = `
     <label style="display:flex;align-items:center;gap:8px;font-size:13px;cursor:pointer;padding:5px 8px;border-radius:6px;background:var(--sl2,#f0f4f1);">
@@ -5588,6 +5591,7 @@ async function saveUser() {
     centers = CENTERS_DATA.map(c=>c.id);
   } else {
     centers = [...document.querySelectorAll('.mu-center-cb:checked')].map(cb=>cb.value);
+    // Si no seleccionó ningún center individual, forzar selección de todos
     if (!centers.length) centers = CENTERS_DATA.map(c=>c.id);
   }
   if (!nombre) { toast('⚠ El nombre es obligatorio'); return; }
@@ -5602,10 +5606,10 @@ async function saveUser() {
     if (editId) {
       // Edición: actualizar perfil en Supabase (nombre, rol, centers)
       // Si ingresó nueva contraseña, también actualizarla via Edge Function
-      const updatePayload = { id: editId, nombre, rol, centers };
+      const updatePayload = { _action: 'update', id: editId, nombre, rol, centers };
       if (password) updatePayload.password = password;
       const r = await fetch(`${SB_URL}/functions/v1/create-user`, {
-        method: 'PATCH',
+        method: 'POST',
         headers: {
           'Authorization': 'Bearer ' + (_sbSessionToken || SB_KEY),
           'Content-Type': 'application/json',
