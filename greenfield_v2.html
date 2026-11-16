@@ -826,15 +826,54 @@ textarea.fi{resize:vertical;min-height:65px;}
       <div class="fg">
         <div class="fgrp fgr"><label class="fl">Nombre de la campaña <span class="req">*</span></label>
           <input class="fi" type="text" id="mo-camp-nombre" placeholder="ej. Verano 2026/27"></div>
-        <div class="fgrp fgr"><label class="fl">Período</label>
-          <input class="fi" type="text" id="mo-camp-periodo" placeholder="ej. Oct 2026 — Mar 2027"></div>
         <div class="fgrp"><label class="fl">Ciclo <span class="req">*</span></label>
           <select class="fi" id="mo-camp-ciclo">
             <option value="V">Verano (V)</option>
             <option value="I">Invierno (I)</option>
           </select></div>
-        <div class="fgrp fgr"><label class="fl">Año (2 dígitos) <span class="req">*</span></label>
-          <input class="fi" type="text" id="mo-camp-anio" placeholder="ej. 26" maxlength="2" pattern="[0-9]{2}"></div>
+        <div class="fgrp"><label class="fl">Mes y año de inicio <span class="req">*</span></label>
+          <div style="display:flex;gap:8px;">
+            <select class="fi" id="mo-camp-mes-ini" style="flex:1;" onchange="autoCampAnio()">
+              <option value="">— Mes —</option>
+              <option value="Ene">Enero</option><option value="Feb">Febrero</option><option value="Mar">Marzo</option>
+              <option value="Abr">Abril</option><option value="May">Mayo</option><option value="Jun">Junio</option>
+              <option value="Jul">Julio</option><option value="Ago">Agosto</option><option value="Sep">Septiembre</option>
+              <option value="Oct">Octubre</option><option value="Nov">Noviembre</option><option value="Dic">Diciembre</option>
+            </select>
+            <select class="fi" id="mo-camp-anio-ini" style="width:100px;" onchange="autoCampAnio()">
+              <option value="">— Año —</option>
+              <option value="2024">2024</option>
+              <option value="2025">2025</option>
+              <option value="2026">2026</option>
+              <option value="2027">2027</option>
+              <option value="2028">2028</option>
+              <option value="2029">2029</option>
+              <option value="2030">2030</option>
+            </select>
+          </div>
+        </div>
+        <div class="fgrp"><label class="fl">Mes y año de fin</label>
+          <div style="display:flex;gap:8px;">
+            <select class="fi" id="mo-camp-mes-fin" style="flex:1;">
+              <option value="">— Mes —</option>
+              <option value="Ene">Enero</option><option value="Feb">Febrero</option><option value="Mar">Marzo</option>
+              <option value="Abr">Abril</option><option value="May">Mayo</option><option value="Jun">Junio</option>
+              <option value="Jul">Julio</option><option value="Ago">Agosto</option><option value="Sep">Septiembre</option>
+              <option value="Oct">Octubre</option><option value="Nov">Noviembre</option><option value="Dic">Diciembre</option>
+            </select>
+            <select class="fi" id="mo-camp-anio-fin" style="width:100px;">
+              <option value="">— Año —</option>
+              <option value="2024">2024</option>
+              <option value="2025">2025</option>
+              <option value="2026">2026</option>
+              <option value="2027">2027</option>
+              <option value="2028">2028</option>
+              <option value="2029">2029</option>
+              <option value="2030">2030</option>
+            </select>
+          </div>
+        </div>
+        <input type="hidden" id="mo-camp-anio">
         <div class="fgrp"><label class="fl">Estado</label>
           <select class="fi" id="mo-camp-estado">
             <option value="cerrada">Cerrada</option>
@@ -2100,6 +2139,8 @@ function renderProtoForm() {
             </div>
           </div>
           <div class="fgrp"><label class="fl">Tipo de suelo</label><input class="fi" type="text" id="pf-suelo" placeholder="ej. Franco limoso"></div>
+          <div class="fgrp"><label class="fl">Cliente / Empresa</label><input class="fi" type="text" id="pf-cliente" placeholder="ej. Cooperativa San Pedro, Greenfield Bolivia"></div>
+          <div class="fgrp"><label class="fl">Propietario / Nombre del campo</label><input class="fi" type="text" id="pf-propietario" placeholder="ej. Estancia El Porvenir - Lote 5"></div>
           <div class="fgrp fgr"><label class="fl">Objetivo general <span class="req">*</span></label>
             <textarea class="fi" id="pf-objetivo" placeholder="Describí el objetivo del ensayo..."></textarea></div>
         </div>
@@ -2251,6 +2292,8 @@ function renderProtoForm() {
         <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.8px;color:var(--tm);margin:18px 0 8px;">📋 Historial del lote y condiciones generales</div>
         <div class="fg">
           <div class="fgrp"><label class="fl">Cultivo antecesor</label><input class="fi" id="pf-antecesor" type="text" placeholder="ej. Soya — Soya — Maíz"></div>
+          <div class="fgrp"><label class="fl">Días entre cultivos</label><input class="fi" id="pf-dias-entre" type="number" placeholder="ej. 90" min="0" style="max-width:160px;"><span style="font-size:11px;color:var(--tl);margin-left:8px;">días entre cosecha anterior y siembra actual</span></div>
+          <div class="fgrp"><label class="fl">Estado vegetativo al inicio del ensayo</label><input class="fi" id="pf-estado-veg" type="text" placeholder="ej. V3 (3er trifólio), R1 (inicio floración)"></div>
           <div class="fgrp"><label class="fl">Sistema de labranza</label><select class="fi" id="pf-labranza"><option selected>Siembra directa</option><option>Labranza convencional</option><option>Labranza mínima</option></select></div>
           <div class="fgrp"><label class="fl">Densidad de siembra (semillas/ha)</label><input class="fi" id="pf-densidad" type="number" placeholder="ej. 280000" oninput="_calcSemMetro()"></div>
           <div class="fgrp"><label class="fl">Distancia entre surcos (cm)</label><input class="fi" id="pf-dist-surcos" type="number" placeholder="ej. 45" oninput="_calcSemMetro()"></div>
@@ -2304,20 +2347,24 @@ function renderProtoForm() {
     setVal('pf-suelo',      p.suelo);
     setVal('pf-reps',       p.reps);
     setVal('pf-center',     p.center);
+    setVal('pf-cliente',    p.cliente);
+    setVal('pf-propietario',p.propietario);
     // Objetivo es textarea — value funciona igual
     setVal('pf-objetivo',   p.objetivo);
     // Tipo de ensayo
     setVal('pf-tipo',       p.tipo);
     // Historial y condiciones
     if (p.manejo) {
-      setVal('pf-antecesor',  p.manejo.antecesor);
-      setVal('pf-labranza',   p.manejo.labranza);
-      setVal('pf-densidad',   p.manejo.densidad);
-      setVal('pf-volumen',    p.manejo.volumen);
-      setVal('pf-obs-manejo', p.manejo.obsManejo);
-      setVal('pf-obs-crono',  p.manejo.obsCrono);
-      setVal('pf-dia-campo',  p.manejo.diaCampo);
-      setVal('pf-informe',    p.manejo.informe);
+      setVal('pf-antecesor',   p.manejo.antecesor);
+      setVal('pf-dias-entre',  p.manejo.diasEntre);
+      setVal('pf-estado-veg',  p.manejo.estadoVeg);
+      setVal('pf-labranza',    p.manejo.labranza);
+      setVal('pf-densidad',    p.manejo.densidad);
+      setVal('pf-volumen',     p.manejo.volumen);
+      setVal('pf-obs-manejo',  p.manejo.obsManejo);
+      setVal('pf-obs-crono',   p.manejo.obsCrono);
+      setVal('pf-dia-campo',   p.manejo.diaCampo);
+      setVal('pf-informe',     p.manejo.informe);
     }
     // Campos de densidad/emergencia (raíz del protocolo)
     setVal('pf-dist-surcos', p.distSurcos);
@@ -4754,7 +4801,7 @@ function renderDetalleProtocolo() {
         <div class="sh"><div class="sh-t" style="font-size:15px;">Datos generales</div></div>
         <div class="card card-pad">
           <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;">
-            ${[['Center',(CENTERS_DATA.find(c=>c.id===p.center)?.nombre||p.center)],['Tipo',TL[p.tipo]],['Cultivo',p.cultivo],['Variedad',p.variedad],['Instalación',p.fecha||p.fechaInstalacion||'—'],['Superficie',(p.superficie||'—')+' ha'],['Suelo',p.suelo||p.tipoSuelo||'—'],['Diseño','DBCA · '+(p.reps||'—')+' bloques'],['Técnico',p.creadoPor||'—'],['Estado',EA[p.estado]||p.estado]]
+            ${[['Center',(CENTERS_DATA.find(c=>c.id===p.center)?.nombre||p.center)],['Tipo',TL[p.tipo]],['Cultivo',p.cultivo],['Variedad',p.variedad],['Instalación',p.fecha||p.fechaInstalacion||'—'],['Superficie',(p.superficie||'—')+' ha'],['Suelo',p.suelo||p.tipoSuelo||'—'],['Diseño','DBCA · '+(p.reps||'—')+' bloques'],['Técnico',p.creadoPor||'—'],['Estado',EA[p.estado]||p.estado],...(p.cliente?[['Cliente',p.cliente]]:[]),...(p.propietario?[['Propietario / Campo',p.propietario]]:[]),...(p.manejo?.antecesor?[['Cultivo antecesor',p.manejo.antecesor]]:[]),...(p.manejo?.diasEntre?[['Días entre cultivos',p.manejo.diasEntre+' días']]:[]),...(p.manejo?.estadoVeg?[['Estado vegetativo inicio',p.manejo.estadoVeg]]:[]),...(p.manejo?.labranza?[['Sistema de labranza',p.manejo.labranza]]:[]),]
             .map(([k,v])=>`<div style="background:var(--gp);border-radius:7px;padding:8px 11px;border:1px solid var(--bd);"><div style="font-size:10px;color:var(--tl);text-transform:uppercase;letter-spacing:0.5px;">${k}</div><div style="font-size:13px;font-weight:600;margin-top:2px;">${v}</div></div>`).join('')}
           </div>
         </div>
@@ -5185,11 +5232,45 @@ function refreshCampSelect() {
   ).join('');
 }
 
+function autoCampAnio() {
+  const anioIni = document.getElementById('mo-camp-anio-ini')?.value || '';
+  if (anioIni) {
+    document.getElementById('mo-camp-anio').value = String(anioIni).slice(-2);
+  }
+}
+
+function _buildPeriodo() {
+  const mI = document.getElementById('mo-camp-mes-ini')?.value || '';
+  const aI = document.getElementById('mo-camp-anio-ini')?.value || '';
+  const mF = document.getElementById('mo-camp-mes-fin')?.value || '';
+  const aF = document.getElementById('mo-camp-anio-fin')?.value || '';
+  if (!mI && !aI) return '';
+  let p = (mI && aI) ? `${mI} ${aI}` : (mI || aI);
+  if (mF || aF) p += ` — ${(mF && aF) ? `${mF} ${aF}` : (mF || aF)}`;
+  return p;
+}
+
+function _parsePeriodo(periodo) {
+  // Parse "Oct 2026 — Mar 2027" back into parts
+  if (!periodo) return { mI:'', aI:'', mF:'', aF:'' };
+  const parts = periodo.split('—').map(s=>s.trim());
+  const parse = s => {
+    const m = s.match(/^([A-Za-záéíóúÁÉÍÓÚ]{3})\s+(\d{4})$/);
+    return m ? { mes: m[1], anio: m[2] } : { mes:'', anio:'' };
+  };
+  const ini = parse(parts[0] || '');
+  const fin = parse(parts[1] || '');
+  return { mI: ini.mes, aI: ini.anio, mF: fin.mes, aF: fin.anio };
+}
+
 function openNuevaCampModal() {
   document.getElementById('mo-camp-id').value = '';
   document.getElementById('mo-camp-nombre').value = '';
-  document.getElementById('mo-camp-periodo').value = '';
   document.getElementById('mo-camp-ciclo').value = 'V';
+  document.getElementById('mo-camp-mes-ini').value = '';
+  document.getElementById('mo-camp-anio-ini').value = '';
+  document.getElementById('mo-camp-mes-fin').value = '';
+  document.getElementById('mo-camp-anio-fin').value = '';
   document.getElementById('mo-camp-anio').value = '';
   document.getElementById('mo-camp-estado').value = 'cerrada';
   document.getElementById('mo-camp-title').textContent = 'Nueva campaña';
@@ -5199,11 +5280,15 @@ function openNuevaCampModal() {
 function openEditCampModal(id) {
   const c = CAMPS[id];
   if (!c) return;
+  const pd = _parsePeriodo(c.periodo);
   document.getElementById('mo-camp-id').value = id;
   document.getElementById('mo-camp-nombre').value = c.nombre;
-  document.getElementById('mo-camp-periodo').value = c.periodo;
   document.getElementById('mo-camp-ciclo').value = c.ciclo || 'V';
-  document.getElementById('mo-camp-anio').value = c.anio || '';
+  document.getElementById('mo-camp-mes-ini').value = pd.mI;
+  document.getElementById('mo-camp-anio-ini').value = pd.aI;
+  document.getElementById('mo-camp-mes-fin').value = pd.mF;
+  document.getElementById('mo-camp-anio-fin').value = pd.aF;
+  document.getElementById('mo-camp-anio').value = c.anio || pd.aI.slice(-2) || '';
   document.getElementById('mo-camp-estado').value = c.estado;
   document.getElementById('mo-camp-title').textContent = 'Editar campaña';
   openMo('mo-camp');
@@ -5211,11 +5296,12 @@ function openEditCampModal(id) {
 
 function saveCamp() {
   const nombre = document.getElementById('mo-camp-nombre')?.value?.trim();
-  const periodo = document.getElementById('mo-camp-periodo')?.value?.trim();
-  const ciclo = document.getElementById('mo-camp-ciclo')?.value || 'V';
-  const anio  = document.getElementById('mo-camp-anio')?.value?.trim() || '';
+  const ciclo  = document.getElementById('mo-camp-ciclo')?.value || 'V';
+  const anio   = document.getElementById('mo-camp-anio')?.value?.trim() || '';
+  const periodo = _buildPeriodo();
   const estado = document.getElementById('mo-camp-estado')?.value || 'cerrada';
   if (!nombre) { toast('⚠ El nombre de la campaña es obligatorio'); return; }
+  if (!document.getElementById('mo-camp-anio-ini')?.value) { toast('⚠ Seleccioná el mes y año de inicio'); return; }
   const editId = document.getElementById('mo-camp-id')?.value;
   const id = editId || genCampId(nombre);
   // Si se marca como activa, cerrar las demás
@@ -8358,6 +8444,8 @@ function _recolectarFormProto() {
   // Historial y condiciones
   const manejo = {
     antecesor:  document.getElementById('pf-antecesor')?.value?.trim() || '',
+    diasEntre:  document.getElementById('pf-dias-entre')?.value || '',
+    estadoVeg:  document.getElementById('pf-estado-veg')?.value?.trim() || '',
     labranza:   document.getElementById('pf-labranza')?.value || '',
     densidad:   document.getElementById('pf-densidad')?.value || '',
     volumen:    document.getElementById('pf-volumen')?.value || '',
@@ -8378,7 +8466,9 @@ function _recolectarFormProto() {
   const semillas_por_metro = semMetroManual || (densidad > 0 && distSurcos > 0 ? +(densidad / (10000 / (distSurcos / 100))).toFixed(2) : 0);
   const superficieUE = parseFloat(document.getElementById('pf-superf-ue')?.value) || 0;
 
-  return { camp, nombre, tipo, cultivo, variedad, fecha, superficie, reps, suelo, objetivo, center, tecnico, trats, vars, parcTotal, codigo, fertilizacion, fitoproteccion, manejo, densidad, distSurcos, semillas_por_metro, superficieUE };
+  const cliente     = document.getElementById('pf-cliente')?.value?.trim() || '';
+  const propietario = document.getElementById('pf-propietario')?.value?.trim() || '';
+  return { camp, nombre, tipo, cultivo, variedad, fecha, superficie, reps, suelo, objetivo, center, tecnico, cliente, propietario, trats, vars, parcTotal, codigo, fertilizacion, fitoproteccion, manejo, densidad, distSurcos, semillas_por_metro, superficieUE };
 }
 
 function _persistirProto(proto) {
@@ -9390,9 +9480,11 @@ const _autoSaveFns = ['saveCamp','saveUser','saveCultivo','saveMedida','saveTipo
 // Se llama manualmente en cada mutación crítica — ver llamadas a guardarDatos() abajo
 
 // ===================== DATOS DEMO =====================
-// Se inyectan solo si no hay datos guardados (localStorage vacío).
-// Modelan un ensayo real de Golpes de Herbicida en Soya — San Ignacio 2026.
-function inyectarDemoSiVacio() {
+// DESACTIVADO — demo removido a pedido del usuario
+function inyectarDemoSiVacio() { return; // desactivado
+  // eslint-disable-next-line no-unreachable
+  void 0;
+  const __UNUSED = () => {
   const PID = 'demoherbsji001';
   // Limpiar versiones viejas del demo (IDs anteriores con guiones)
   ['demo-herb-sji-001'].forEach(oldId => {
@@ -9569,6 +9661,7 @@ function inyectarDemoSiVacio() {
   recalcProtoStats();
   guardarDatos();
   console.log('[DEMO] Datos de ensayo demo inyectados:', Object.keys(evalStateProg).length, 'evaluaciones');
+  }; // fin __UNUSED
 }
 
 // ===================== INIT =====================
