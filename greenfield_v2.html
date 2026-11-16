@@ -5,6 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Greenfield Trials</title>
 <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
 <style>
 :root{
   --gd:#1a3d1f;--gm:#2d6a35;--gb:#4caf50;--gl:#e8f5e9;--gp:#f4faf4;
@@ -19,7 +20,7 @@
 }
 *{box-sizing:border-box;margin:0;padding:0;}
 html{height:100%;}
-body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--t);font-size:14px;display:flex;flex-direction:row;min-height:100vh;min-width:900px;overflow-x:auto;overflow-y:auto;}
+body{font-family:'DM Sans',sans-serif;background:var(--bg);color:var(--t);font-size:14px;display:flex;flex-direction:row;min-height:100vh;overflow-x:hidden;overflow-y:auto;}
 
 /* SIDEBAR */
 .sb{width:var(--sw);flex-shrink:0;background:var(--gd);display:flex;flex-direction:column;position:sticky;left:0;top:0;height:100vh;overflow-y:auto;z-index:100;}
@@ -267,7 +268,50 @@ textarea.fi{resize:vertical;min-height:65px;}
 .eval-var-check.sel{border-color:var(--gb);background:var(--gl);color:var(--gm);}
 .eval-var-check input{accent-color:var(--gm);flex-shrink:0;}
 
-
+/* ==================== RESPONSIVE MÓVIL ==================== */
+@media(max-width:768px){
+  /* Sidebar oculto por defecto en móvil */
+  .sb{position:fixed;left:-100%;top:0;height:100vh;width:82vw;max-width:280px;z-index:200;transition:left 0.25s ease;box-shadow:4px 0 24px rgba(0,0,0,0.25);}
+  .sb.mob-open{left:0;}
+  /* Overlay cuando sidebar abierto */
+  .sb-overlay{display:none;position:fixed;inset:0;background:rgba(0,0,0,0.45);z-index:199;}
+  .sb-overlay.mob-open{display:block;}
+  /* Topbar móvil */
+  .main{width:100vw;}
+  .topbar{padding:0 14px;}
+  .tb-title{font-size:15px;}
+  /* Botón hamburguesa */
+  .mob-menu-btn{display:flex;align-items:center;justify-content:center;width:36px;height:36px;border:none;background:none;cursor:pointer;font-size:20px;color:var(--gd);flex-shrink:0;}
+  /* Páginas y contenido */
+  .pg-content{padding:12px 14px;}
+  .sh{flex-direction:column;gap:8px;}
+  .sh .btn{width:100%;justify-content:center;}
+  /* Formularios: 1 columna en móvil */
+  .fg{grid-template-columns:1fr !important;}
+  .fgr{grid-column:span 1 !important;}
+  /* Cards */
+  .card-pad{padding:14px;}
+  /* Tablas: scroll horizontal */
+  .tbl-wrap{overflow-x:auto;-webkit-overflow-scrolling:touch;}
+  table{min-width:500px;}
+  /* Modal más ancho */
+  .mb{width:95vw;max-width:95vw;max-height:92vh;}
+  /* Botones más grandes para tocar */
+  .btn{min-height:40px;padding:9px 16px;}
+  .fi{min-height:40px;font-size:15px;}
+  /* Topbar selector campaña */
+  .camp-sel-wrap{max-width:140px;}
+  /* Breadcrumb oculto */
+  .bc{display:none;}
+  /* Steps del protocolo en móvil */
+  .steps-nav{overflow-x:auto;white-space:nowrap;}
+  /* Grid de stats: 2 columnas */
+  .stats-grid{grid-template-columns:1fr 1fr !important;}
+}
+@media(min-width:769px){
+  .mob-menu-btn{display:none;}
+  .sb-overlay{display:none !important;}
+}
 </style>
 </head>
 <body>
@@ -322,10 +366,12 @@ textarea.fi{resize:vertical;min-height:65px;}
     </div>
   </div>
 </aside>
+<div class="sb-overlay" id="sb-overlay" onclick="toggleMobSidebar()"></div>
 
 <!-- MAIN -->
 <main class="main">
   <div class="topbar">
+    <button class="mob-menu-btn" onclick="toggleMobSidebar()" aria-label="Menú">☰</button>
     <div class="tb-title" id="tb-title">Dashboard</div>
     <div style="display:flex;align-items:center;gap:8px;flex-shrink:0;">
       <select id="camp-select" style="padding:5px 10px;border:1.5px solid var(--bd);border-radius:7px;font-size:12px;font-family:'DM Sans',sans-serif;" onchange="selectCamp(this.value)">
@@ -633,16 +679,14 @@ textarea.fi{resize:vertical;min-height:65px;}
         <div style="margin-bottom:12px;">
           <label class="fl">Correo electrónico</label>
           <input id="login-email" type="email" class="fi" placeholder="usuario@greenfield.com.bo"
-            onkeydown="if(event.key==='Enter')document.getElementById('login-pin').focus()">
+            onkeydown="if(event.key==='Enter')document.getElementById('login-password').focus()">
         </div>
         <div style="margin-bottom:18px;">
-          <label class="fl">PIN (4 dígitos)</label>
-          <input id="login-pin" type="password" class="fi" maxlength="4" inputmode="numeric"
-            pattern="[0-9]*" placeholder="••••"
-            onkeydown="if(event.key==='Enter')doLogin()"
-            style="letter-spacing:6px;font-size:20px;text-align:center;">
+          <label class="fl">Contraseña</label>
+          <input id="login-password" type="password" class="fi" placeholder="••••••••"
+            onkeydown="if(event.key==='Enter')doLogin()">
         </div>
-        <button class="btn bp" style="width:100%;padding:11px;" onclick="doLogin()">Ingresar →</button>
+        <button class="btn bp" style="width:100%;padding:11px;" id="login-btn" onclick="doLogin()">Ingresar →</button>
         </div>
         <div id="login-error" style="display:none;text-align:center;color:#c62828;font-size:12px;margin-top:10px;padding:8px;background:#ffebee;border-radius:7px;"></div>
         <div id="login-no-users" style="display:none;text-align:center;padding:16px 0 4px;">
@@ -896,17 +940,14 @@ textarea.fi{resize:vertical;min-height:65px;}
       <div class="fg">
         <div class="fgrp fgr"><label class="fl">Nombre completo <span class="req">*</span></label><input class="fi" type="text" id="mu-nombre" placeholder="Ing. Nombre Apellido"></div>
         <div class="fgrp fgr"><label class="fl">Correo electrónico <span class="req">*</span></label><input class="fi" type="email" id="mu-email" placeholder="nombre@greenfield.com.bo"></div>
-        <div class="fgrp fgr">
-          <label class="fl">PIN de acceso (4 dígitos) <span class="req">*</span></label>
+        <div class="fgrp fgr" id="mu-pass-group">
+          <label class="fl">Contraseña <span class="req" id="mu-pass-req">*</span></label>
           <div style="display:flex;gap:8px;align-items:center;">
-            <input class="fi" type="password" id="mu-pin" maxlength="4" inputmode="numeric"
-              pattern="[0-9]*" placeholder="••••" style="letter-spacing:4px;font-size:18px;text-align:center;max-width:100px;">
+            <input class="fi" type="password" id="mu-pin" placeholder="Mínimo 8 caracteres" style="flex:1;">
             <button type="button" class="btn bo bs" style="font-size:11px;white-space:nowrap;"
               onclick="const p=document.getElementById('mu-pin');p.type=p.type==='password'?'text':'password'">👁 Ver</button>
-            <button type="button" class="btn bo bs" style="font-size:11px;white-space:nowrap;"
-              onclick="document.getElementById('mu-pin').value=Math.floor(1000+Math.random()*9000)">🎲 Generar</button>
           </div>
-          <div style="font-size:10.5px;color:var(--tl);margin-top:4px;">Solo números. El usuario deberá recordar este PIN para ingresar.</div>
+          <div style="font-size:10.5px;color:var(--tl);margin-top:4px;" id="mu-pass-hint">Mínimo 8 caracteres. Dejar en blanco al editar para no cambiarla.</div>
         </div>
         <div class="fgrp"><label class="fl">Rol</label>
           <select class="fi" id="mu-rol">
@@ -1858,8 +1899,9 @@ function toggleUserMenu() {
   }
 }
 
-function cerrarSesionUser() {
+async function cerrarSesionUser() {
   document.getElementById('user-menu').style.display = 'none';
+  try { await sbSignOut(); } catch(e) { console.warn('signOut error:', e); }
   currentUser = null;
   currentRol  = null;
   // Limpiar UI de sesión
@@ -1871,7 +1913,6 @@ function cerrarSesionUser() {
   if (uname) uname.textContent = 'Sin sesión';
   if (urole) urole.textContent = 'Haga clic para ingresar';
   if (icon)  icon.textContent = '🔐';
-  guardarDatos();
   abrirLogin();
   toast('✓ Sesión cerrada');
 }
@@ -1897,58 +1938,65 @@ function entrarConfigSinSesion() {
 }
 
 function renderLoginModal() {
-  // Sistema de correo + PIN
-  const noUsersDiv = document.getElementById('login-no-users');
-  const errEl      = document.getElementById('login-error');
-  const emailEl    = document.getElementById('login-email');
-  const pinEl      = document.getElementById('login-pin');
-  // Limpiar estado previo
-  if (errEl)    { errEl.style.display = 'none'; errEl.textContent = ''; }
+  const errEl   = document.getElementById('login-error');
+  const emailEl = document.getElementById('login-email');
+  const passEl  = document.getElementById('login-password');
+  const noUsers = document.getElementById('login-no-users');
+  const fields  = document.getElementById('login-fields');
+  if (errEl)   { errEl.style.display = 'none'; errEl.textContent = ''; }
   if (emailEl)  emailEl.value = '';
-  if (pinEl)    pinEl.value   = '';
-  // Mostrar u ocultar sección sin-usuarios
-  if (noUsersDiv) noUsersDiv.style.display = !USUARIOS.length ? 'block' : 'none';
-  // Ocultar campos del formulario si no hay usuarios
-  const formFields = document.getElementById('login-fields');
-  if (formFields) formFields.style.display = !USUARIOS.length ? 'none' : '';
+  if (passEl)   passEl.value  = '';
+  // Siempre mostrar formulario — Supabase Auth no depende de USUARIOS local
+  if (noUsers) noUsers.style.display = 'none';
+  if (fields)  fields.style.display  = '';
   setTimeout(() => emailEl?.focus(), 150);
 }
 
-function doLogin() {
-  const email = document.getElementById('login-email')?.value?.trim().toLowerCase();
-  const pin   = document.getElementById('login-pin')?.value?.trim();
-  const errEl = document.getElementById('login-error');
-  const showErr = (msg) => { if (errEl) { errEl.textContent = msg; errEl.style.display = 'block'; } };
-  if (!email) { showErr('Ingresá tu correo electrónico.'); return; }
-  if (!pin)   { showErr('Ingresá tu PIN de 4 dígitos.'); return; }
-  const u = USUARIOS.find(x => x.email?.toLowerCase() === email && x.pin === pin);
-  if (!u) {
-    showErr('Correo o PIN incorrecto. Verificá tus datos.');
-    document.getElementById('login-pin').value = '';
-    setTimeout(() => document.getElementById('login-pin')?.focus(), 50);
-    return;
-  }
+async function doLogin() {
+  const email    = document.getElementById('login-email')?.value?.trim().toLowerCase();
+  const password = document.getElementById('login-password')?.value;
+  const errEl    = document.getElementById('login-error');
+  const btn      = document.getElementById('login-btn');
+  const showErr  = (msg) => { if (errEl) { errEl.textContent = msg; errEl.style.display = 'block'; } };
+
+  if (!email)    { showErr('Ingresá tu correo electrónico.'); return; }
+  if (!password) { showErr('Ingresá tu contraseña.'); return; }
+
+  if (btn) { btn.disabled = true; btn.textContent = 'Verificando…'; }
   if (errEl) errEl.style.display = 'none';
-  u.rol = normalizeRol(u.rol);
-  currentUser = u;
-  currentRol  = u.rol;
-  guardarDatos();
-  closeMo('mo-login');
-  applySession();
-  toast('✓ Bienvenido, ' + u.nombre.split(' ')[0] + '!');
+
+  try {
+    const { user } = await sbSignIn(email, password);
+    // Cargar perfil con nombre, rol, centers desde Supabase
+    const profile = await sbGetProfile(user.id);
+    if (!profile) throw new Error('No se encontró el perfil del usuario. Contactá al administrador.');
+    const userObj = {
+      id:       user.id,
+      nombre:   profile.nombre   || email,
+      email:    user.email,
+      rol:      normalizeRol(profile.rol || 'tec'),
+      centers:  profile.centers  || [],
+    };
+    currentUser = userObj;
+    currentRol  = userObj.rol;
+    closeMo('mo-login');
+    applySession();
+    toast('✓ Bienvenido, ' + userObj.nombre.split(' ')[0] + '!');
+  } catch(e) {
+    const msg = e.message || 'Error al iniciar sesión';
+    showErr(msg.includes('Invalid login') || msg.includes('invalid_credentials')
+      ? 'Correo o contraseña incorrectos.'
+      : msg);
+    document.getElementById('login-password').value = '';
+    setTimeout(() => document.getElementById('login-password')?.focus(), 50);
+  } finally {
+    if (btn) { btn.disabled = false; btn.textContent = 'Ingresar →'; }
+  }
 }
 
 function loginAs(userId) {
-  // Alias legacy, no se usa en el nuevo flujo
-  const u = USUARIOS.find(x => x.id === userId);
-  if (!u) return;
-  u.rol = normalizeRol(u.rol);
-  currentUser = u;
-  currentRol  = u.rol;
-  guardarDatos();
-  closeMo('mo-login');
-  applySession();
-  toast('✓ Sesión iniciada como ' + u.nombre);
+  // Alias legacy — no se usa en flujo Supabase Auth
+  console.warn('loginAs() obsoleto en el nuevo flujo de autenticación');
 }
 
 function applySession() {
@@ -5487,8 +5535,13 @@ function nuevoUsuarioModal() {
   document.getElementById('mu-email').value = '';
   document.getElementById('mu-pin').value = '';
   document.getElementById('mu-rol').value = 'tec';
-  renderUserCentersCheckboxes([]); // todos por defecto
+  renderUserCentersCheckboxes([]);
   document.getElementById('mo-user-title').textContent = 'Nuevo usuario';
+  // Contraseña obligatoria al crear
+  const req = document.getElementById('mu-pass-req');
+  const hint = document.getElementById('mu-pass-hint');
+  if (req) req.style.display = '';
+  if (hint) hint.textContent = 'Mínimo 8 caracteres. El usuario usará esta contraseña para ingresar.';
   openMo('mo-user');
 }
 
@@ -5523,48 +5576,75 @@ function renderUserCentersCheckboxes(selectedIds) {
     </label>`).join('')}`;
 }
 
-function saveUser() {
-  const nombre = document.getElementById('mu-nombre')?.value?.trim();
-  const email  = document.getElementById('mu-email')?.value?.trim().toLowerCase();
-  const pin    = document.getElementById('mu-pin')?.value?.trim();
-  const rol    = normalizeRol(document.getElementById('mu-rol')?.value);
+async function saveUser() {
+  const nombre   = document.getElementById('mu-nombre')?.value?.trim();
+  const email    = document.getElementById('mu-email')?.value?.trim().toLowerCase();
+  const password = document.getElementById('mu-pin')?.value?.trim(); // campo reutilizado como contraseña
+  const rol      = normalizeRol(document.getElementById('mu-rol')?.value);
   // Leer centers seleccionados
   const allChecked = document.getElementById('mu-center-all')?.checked;
   let centers;
   if (allChecked) {
-    centers = CENTERS_DATA.map(c=>c.id); // todos
+    centers = CENTERS_DATA.map(c=>c.id);
   } else {
     centers = [...document.querySelectorAll('.mu-center-cb:checked')].map(cb=>cb.value);
-    if (!centers.length) centers = CENTERS_DATA.map(c=>c.id); // fallback: todos
+    if (!centers.length) centers = CENTERS_DATA.map(c=>c.id);
   }
   if (!nombre) { toast('⚠ El nombre es obligatorio'); return; }
   if (!email)  { toast('⚠ El correo es obligatorio'); return; }
   const editId = document.getElementById('mu-id')?.value;
-  if (!editId && !pin) { toast('⚠ El PIN es obligatorio para nuevos usuarios'); return; }
-  if (pin && (!/^\d{4}$/.test(pin))) { toast('⚠ El PIN debe ser exactamente 4 dígitos numéricos'); return; }
-  const emailDup = USUARIOS.find(x => x.email?.toLowerCase()===email && x.id!==editId);
-  if (emailDup) { toast('⚠ Ya existe un usuario con ese correo'); return; }
-  if (editId) {
-    const u = USUARIOS.find(x=>x.id===editId);
-    if (u) {
-      u.nombre=nombre; u.email=email; u.rol=rol; u.centers=centers;
-      if (pin) u.pin = pin;
+
+  // Deshabilitar botón para evitar doble envío
+  const saveBtn = document.querySelector('#mo-user .btn.bp');
+  if (saveBtn) { saveBtn.disabled = true; saveBtn.textContent = 'Guardando…'; }
+
+  try {
+    if (editId) {
+      // Edición: actualizar perfil en Supabase (nombre, rol, centers)
+      // Si ingresó nueva contraseña, también actualizarla via Edge Function
+      const updatePayload = { id: editId, nombre, rol, centers };
+      if (password) updatePayload.password = password;
+      const r = await fetch(`${SB_URL}/functions/v1/create-user`, {
+        method: 'PATCH',
+        headers: {
+          'Authorization': 'Bearer ' + (_sbSessionToken || SB_KEY),
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify(updatePayload),
+      });
+      const json = await r.json();
+      if (!r.ok) throw new Error(json.error || 'Error actualizando usuario');
+      // Actualizar lista local también (para UI)
+      const u = USUARIOS.find(x=>x.id===editId);
+      if (u) { u.nombre=nombre; u.email=email; u.rol=rol; u.centers=centers; }
+    } else {
+      // Nuevo usuario: requiere contraseña
+      if (!password) { toast('⚠ La contraseña es obligatoria para nuevos usuarios'); return; }
+      if (password.length < 8) { toast('⚠ La contraseña debe tener al menos 8 caracteres'); return; }
+      const result = await sbCreateAuthUser(email, password, nombre, rol, centers);
+      // Agregar a lista local para que aparezca en UI
+      USUARIOS.push({ id: result.id || ('u'+Date.now()), nombre, email, rol, centers });
     }
-  } else {
-    USUARIOS.push({ id:'u'+Date.now(), nombre, email, pin, rol, centers });
-  }
-  closeMo('mo-user');
-  document.getElementById('mu-pin').value = '';
-  renderUsersList();
-  guardarDatos();
-  toast('✓ Usuario guardado');
-  if (currentUser?.id === '__setup__') {
-    currentUser = null;
-    currentRol = 'ger';
-    setTimeout(() => {
-      abrirLogin();
-      toast('✅ Usuario creado — ahora iniciá sesión con tu correo y PIN');
-    }, 400);
+
+    closeMo('mo-user');
+    document.getElementById('mu-pin').value = '';
+    renderUsersList();
+    guardarDatos();
+    toast('✓ Usuario guardado');
+
+    // Si es el primer usuario (modo setup inicial), pedir login
+    if (currentUser?.id === '__setup__') {
+      currentUser = null;
+      currentRol = 'ger';
+      setTimeout(() => {
+        abrirLogin();
+        toast('✅ Usuario creado — ahora iniciá sesión con tu correo y contraseña');
+      }, 400);
+    }
+  } catch(e) {
+    toast('❌ ' + (e.message || 'Error al guardar usuario'));
+  } finally {
+    if (saveBtn) { saveBtn.disabled = false; saveBtn.textContent = 'Guardar usuario'; }
   }
 }
 
@@ -5578,6 +5658,11 @@ function editUser(id) {
   document.getElementById('mu-rol').value = u.rol;
   renderUserCentersCheckboxes(u.centers||[]);
   document.getElementById('mo-user-title').textContent = 'Editar usuario';
+  // Contraseña opcional al editar
+  const req = document.getElementById('mu-pass-req');
+  const hint = document.getElementById('mu-pass-hint');
+  if (req) req.style.display = 'none';
+  if (hint) hint.textContent = 'Dejar en blanco para no cambiar la contraseña.';
   openMo('mo-user');
 }
 
@@ -9208,17 +9293,39 @@ const LS_KEY = 'gf_trials_v1';
 const SB_URL = 'https://jidhydrtanhmbaethohv.supabase.co';
 const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImppZGh5ZHJ0YW5obWJhZXRob2h2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ3ODgyMTgsImV4cCI6MjExMDM2NDIxOH0.pwwpjY_yzLo_ts9CNZ22txDlHH7FV_v1O13cEeWnHU0';
 
-// ── Supabase helpers ──────────────────────────────────────────────────────────
+// ── Supabase Client oficial (SDK UMD cargado en <head>) ───────────────────────
+const _sbClient = supabase.createClient(SB_URL, SB_KEY, {
+  auth: {
+    persistSession: true,
+    autoRefreshToken: true,
+    detectSessionInUrl: false,
+  }
+});
+
+// Token de sesión actual (se actualiza en login/logout)
+let _sbSessionToken = null;
+
+// Escuchar cambios de auth (token refresh automático)
+_sbClient.auth.onAuthStateChange((event, session) => {
+  _sbSessionToken = session?.access_token || null;
+});
+
+// ── Supabase helpers (usan token de sesión cuando hay uno) ───────────────────
+function _sbHeaders(extra) {
+  const token = _sbSessionToken || SB_KEY;
+  return {
+    'apikey': SB_KEY,
+    'Authorization': 'Bearer ' + token,
+    'Content-Type': 'application/json',
+    ...extra,
+  };
+}
+
 async function sbUpsert(table, data) {
   try {
     const r = await fetch(`${SB_URL}/rest/v1/${table}`, {
       method: 'POST',
-      headers: {
-        'apikey': SB_KEY,
-        'Authorization': 'Bearer ' + SB_KEY,
-        'Content-Type': 'application/json',
-        'Prefer': 'resolution=merge-duplicates',
-      },
+      headers: _sbHeaders({ 'Prefer': 'resolution=merge-duplicates' }),
       body: JSON.stringify(data),
     });
     if (!r.ok) console.warn(`sbUpsert ${table} error:`, await r.text());
@@ -9229,14 +9336,59 @@ async function sbSelect(table, filter) {
   try {
     const qs = filter ? '?' + filter : '';
     const r = await fetch(`${SB_URL}/rest/v1/${table}${qs}`, {
-      headers: {
-        'apikey': SB_KEY,
-        'Authorization': 'Bearer ' + SB_KEY,
-      },
+      headers: _sbHeaders(),
     });
     if (!r.ok) return null;
     return await r.json();
   } catch(e) { console.warn('sbSelect error:', e); return null; }
+}
+
+// ── Auth helpers ──────────────────────────────────────────────────────────────
+async function sbSignIn(email, password) {
+  const { data, error } = await _sbClient.auth.signInWithPassword({ email, password });
+  if (error) throw error;
+  _sbSessionToken = data.session?.access_token || null;
+  return data;
+}
+
+async function sbSignOut() {
+  await _sbClient.auth.signOut();
+  _sbSessionToken = null;
+}
+
+async function sbGetSession() {
+  const { data } = await _sbClient.auth.getSession();
+  _sbSessionToken = data?.session?.access_token || null;
+  return data?.session || null;
+}
+
+// Cargar perfil del usuario auth desde tabla profiles
+async function sbGetProfile(userId) {
+  try {
+    const r = await fetch(`${SB_URL}/rest/v1/profiles?id=eq.${userId}&select=*`, {
+      headers: _sbHeaders(),
+    });
+    if (!r.ok) return null;
+    const rows = await r.json();
+    return rows[0] || null;
+  } catch(e) { console.warn('sbGetProfile error:', e); return null; }
+}
+
+// Crear usuario via Edge Function (necesita service role — delegado al backend)
+async function sbCreateAuthUser(email, password, nombre, rol, centers) {
+  try {
+    const r = await fetch(`${SB_URL}/functions/v1/create-user`, {
+      method: 'POST',
+      headers: {
+        'Authorization': 'Bearer ' + (_sbSessionToken || SB_KEY),
+        'Content-Type': 'application/json',
+      },
+      body: JSON.stringify({ email, password, nombre, rol, centers }),
+    });
+    const json = await r.json();
+    if (!r.ok) throw new Error(json.error || json.message || 'Error creando usuario');
+    return json;
+  } catch(e) { throw e; }
 }
 
 // ── Sincronizar con Supabase (async, no bloquea UI) ──────────────────────────
@@ -9664,13 +9816,54 @@ function inyectarDemoSiVacio() { return; // desactivado
   }; // fin __UNUSED
 }
 
+// ===================== MÓVIL — SIDEBAR =====================
+function toggleMobSidebar() {
+  const sb = document.querySelector('.sb');
+  const ov = document.getElementById('sb-overlay');
+  if (!sb || !ov) return;
+  const open = sb.classList.toggle('mob-open');
+  ov.classList.toggle('mob-open', open);
+  document.body.style.overflow = open ? 'hidden' : '';
+}
+// Cerrar sidebar al navegar en móvil
+document.querySelectorAll('.ni').forEach(btn => {
+  btn.addEventListener('click', () => {
+    if (window.innerWidth <= 768) toggleMobSidebar();
+  });
+});
+
 // ===================== INIT =====================
 injectTiposCSS();
 const _hayDatos = cargarDatos(); // Cargar datos guardados ANTES de renderizar
 
-// ── Arranque async: cargar desde Supabase si hay conexión ──────────────────
+// ── Arranque async: verificar sesión Supabase + cargar datos ──────────────
 async function initApp() {
   try {
+    // 1. Verificar si hay sesión activa (token guardado en localStorage por el SDK)
+    const session = await sbGetSession();
+    if (session) {
+      _sbSessionToken = session.access_token;
+      const profile = await sbGetProfile(session.user.id);
+      if (profile) {
+        currentUser = {
+          id:      session.user.id,
+          nombre:  profile.nombre || session.user.email,
+          email:   session.user.email,
+          rol:     normalizeRol(profile.rol || 'tec'),
+          centers: profile.centers || [],
+        };
+        currentRol = currentUser.rol;
+        applySession();
+        console.log('✓ Sesión restaurada:', currentUser.nombre);
+      } else {
+        // Sesión válida pero sin perfil — forzar login limpio
+        await sbSignOut();
+        abrirLogin();
+        return;
+      }
+    }
+
+    // 2. Cargar datos desde Supabase
     const sbLoaded = await cargarDesdeSupabase();
     if (sbLoaded) {
       recalcProtoStats();
@@ -9679,35 +9872,28 @@ async function initApp() {
       if (typeof updateDashboard  === 'function') updateDashboard();
       console.log('✓ Datos cargados desde Supabase');
     }
-  } catch(e) { console.warn('initApp Supabase error:', e); }
+
+    // 3. Si no hay sesión, mostrar login (nunca acceso libre)
+    if (!currentUser) {
+      abrirLogin();
+    }
+  } catch(e) {
+    console.warn('initApp error:', e);
+    if (!currentUser) abrirLogin();
+  }
 }
 
-inyectarDemoSiVacio();           // Inyectar demo solo si no hay datos reales
-recalcProtoStats();     // Recalcular métricas de avance desde EVAL_STATE_PROG
-refreshRolesDef();      // Inicializar ROLES_DEF desde ROLES_DATA
-initPermisosState();    // Inicializar estado de permisos dinámicos
+inyectarDemoSiVacio();
+recalcProtoStats();
+refreshRolesDef();
+initPermisosState();
 refreshCampSelect();
 goTo('dashboard');
 selectCamp(campActual || 'inv2026');
-// Aplicar sesión sin usuario (muestra "Sin sesión" en sidebar)
 applySession();
 updateDashboard();
-// Si no hay usuarios registrados, entrar como Gerente temporal para poder configurar
-setTimeout(() => {
-  if (!currentUser) {
-    if (USUARIOS.length === 0) {
-      // Sin usuarios: acceso temporal de Gerente para crear el primer usuario
-      currentUser = { id:'__setup__', nombre:'Configuración inicial', rol:'ger', centers:[], iniciales:'⚙️' }; // centers:[] = acceso a todos
-      currentRol = 'ger';
-      applySession();
-      toast('👋 Modo configuración — Creá tus usuarios en Configuración → Usuarios');
-    } else {
-      abrirLogin();
-    }
-  }
-}, 300);
 
-// Cargar desde Supabase en background (no bloquea la UI)
+// Iniciar verificación de sesión Supabase
 initApp();
 </script>
 </body>
