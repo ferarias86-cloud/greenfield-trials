@@ -934,8 +934,11 @@ textarea.fi{resize:vertical;min-height:65px;}
         <div class="fgrp"><label class="fl">Nombre comercial <span class="req">*</span></label><input class="fi" type="text" id="mp-nombre" placeholder="ej. Trichodermil WP"></div>
         <div class="fgrp"><label class="fl">Tipo</label>
           <select class="fi" id="mp-tipo"></select></div>
-        <div class="fgrp"><label class="fl">Ingrediente activo <span class="req">*</span></label><input class="fi" type="text" id="mp-ia" placeholder="ej. Trichoderma harzianum"></div>
-        <div class="fgrp"><label class="fl">Concentración</label><input class="fi" type="text" id="mp-conc" placeholder="ej. 1×10⁸ UFC/g"></div>
+        <div class="fgrp" style="grid-column:1/-1;">
+          <label class="fl">Ingredientes activos <span class="req">*</span></label>
+          <div id="mp-ias-wrap" style="display:flex;flex-direction:column;gap:6px;"></div>
+          <button type="button" class="btn bo" style="margin-top:6px;font-size:12px;padding:5px 10px;" onclick="addIngRow()">➕ Agregar ingrediente</button>
+        </div>
         <div class="fgrp"><label class="fl">Unidad de venta</label>
           <select class="fi" id="mp-unidad"><option value="kg">kg</option><option value="litro">litro</option></select></div>
         <div class="fgrp"><label class="fl">Empresa / Fabricante</label><input class="fi" type="text" id="mp-empresa" placeholder="ej. Koppert Biological Systems"></div>
@@ -982,9 +985,26 @@ textarea.fi{resize:vertical;min-height:65px;}
     <div class="mbody">
       <div class="fg">
         <div class="fgrp fgr"><label class="fl">Nombre de la variable <span class="req">*</span></label><input class="fi" type="text" id="ve-nombre"></div>
-        <div class="fgrp"><label class="fl">Unidad de medida <span class="req">*</span></label><input class="fi" type="text" id="ve-unidad"></div>
         <div class="fgrp"><label class="fl">Tipo de dato</label>
-          <select class="fi" id="ve-tipo"><option>Número</option><option>Escala cualitativa</option><option>Porcentaje</option><option>Texto libre</option><option>Sí/No</option></select></div>
+          <select class="fi" id="ve-tipo" onchange="onVeTipoChange(this.value)">
+            <option>Número</option>
+            <option>Porcentaje</option>
+            <option>Escala cualitativa</option>
+            <option>Texto libre</option>
+            <option>Sí/No</option>
+            <option value="Emergencia (%)">Emergencia (%) — 2 segmentos × 1 m</option>
+            <option value="Rendimiento (kg/ha)">Rendimiento (kg/ha) — corrección de humedad al 13%</option>
+          </select></div>
+        <!-- Info contextual para tipos especiales -->
+        <div id="ve-tipo-info" style="display:none;font-size:11px;color:var(--tl);background:var(--si);border-radius:6px;padding:8px 10px;margin-top:-4px;"></div>
+        <!-- Unidad de medida: texto para tipos numéricos, constructor de opciones para Escala cualitativa -->
+        <div class="fgrp" id="ve-unidad-grp"><label class="fl">Unidad de medida <span class="req">*</span></label><input class="fi" type="text" id="ve-unidad" placeholder="ej. cm, %, #"></div>
+        <div class="fgrp fgr" id="ve-escala-grp" style="display:none;">
+          <label class="fl">Opciones de la escala <span class="req">*</span></label>
+          <div id="ve-escala-wrap" style="display:flex;flex-direction:column;gap:6px;margin-bottom:6px;"></div>
+          <button type="button" class="btn bo" style="font-size:12px;padding:5px 12px;width:fit-content;" onclick="addEscalaOpt()">➕ Agregar opción</button>
+          <div style="font-size:11px;color:var(--tl);margin-top:4px;">Las opciones se mostrarán como lista desplegable al registrar datos en campo.</div>
+        </div>
         <div class="fgrp"><label class="fl">Categoría</label>
           <select class="fi" id="ve-cat"><option>Desarrollo de planta</option><option>Productividad</option><option>Sanidad</option><option>Condiciones ambientales</option><option>Laboratorio</option></select></div>
         <div class="fgrp fgr"><label class="fl">Instrucciones de medición para el técnico</label><textarea class="fi" id="ve-inst" placeholder="Instrucciones claras para el técnico de campo..."></textarea></div>
@@ -1318,8 +1338,10 @@ function renderProtos() {
   const q = document.getElementById('fil-q')?.value?.toLowerCase() || '';
 
   const userCenters = getUserCenters();
+  const allCenterIds = CENTERS_DATA.map(c=>c.id);
+  const hasAllCenters = allCenterIds.every(id => userCenters.includes(id));
   let data = PROTOS.filter(p => {
-    if (!userCenters.includes(p.center)) return false; // filtro por acceso de usuario
+    if (!hasAllCenters && p.center && !userCenters.includes(p.center)) return false; // filtro por acceso de usuario
     if (center && p.center !== center) return false;
     if (tipo && p.tipo !== tipo) return false;
     if (q && !p.nombre.toLowerCase().includes(q) && !p.id.toLowerCase().includes(q)) return false;
@@ -1358,8 +1380,9 @@ function renderProtos() {
 }
 
 function makeProtoRow(p) {
-  const total = p.parcTotal;
-  const evl = p.parcDone;
+  const totalUE   = p.parcTotal;
+  const total     = p.momentosTotal || p.parcTotal;
+  const evl       = p.momentosDone  || p.parcDone;
   const fillColor = p.pct >= 75 ? 'var(--gb)' : p.pct >= 40 ? 'var(--gold)' : '#ef9a9a';
   const accentColor = p.tipo === 'bio' ? '#2e7d32' : p.tipo === 'nut' ? '#f57f17' : '#3949ab';
 
@@ -1385,7 +1408,7 @@ function makeProtoRow(p) {
         <div style="font-size:10px;color:var(--tl);">${p.reps} rep. DBCA</div>
       </div>
       <div style="text-align:center;">
-        <div style="font-weight:700;font-size:14px;color:var(--gd);">${total}</div>
+        <div style="font-weight:700;font-size:14px;color:var(--gd);">${totalUE}</div>
         <div style="font-size:10px;color:var(--tl);">Unid. exp.</div>
       </div>
       <div>
@@ -1397,7 +1420,11 @@ function makeProtoRow(p) {
         <button class="btn bp bs" onclick="event.stopPropagation();openProtoDetalle('${p.id}')">🔍 Ver detalle</button>
         ${p.estado === 'pendiente' && (currentUser?.rol === 'ger' || currentUser?.rol === 'coord_gen')
           ? `<button class="btn bo bs" style="color:var(--gm);border-color:var(--gm);" onclick="event.stopPropagation();aprobarProto('${p.id}')">✓ Aprobar</button>`
-          : `<button class="btn bo bs" onclick="event.stopPropagation();${p.estado==='revision' ? `openProtoForm('editar',PROTOS.find(x=>x.id==='${p.id}'))` : `openProtoDetalle('${p.id}')`}">${p.estado==='revision' ? '↩ Comentarios' : '📋 Evaluaciones'}</button>`
+          : p.estado === 'revision'
+            ? `<button class="btn bo bs" onclick="event.stopPropagation();openProtoForm('editar',PROTOS.find(x=>x.id==='${p.id}'))">↩ Comentarios</button>`
+            : p.estado === 'borrador'
+              ? `<button class="btn bo bs" onclick="event.stopPropagation();openProtoForm('editar',PROTOS.find(x=>x.id==='${p.id}'))">✏️ Editar</button>`
+              : `<button class="btn bo bs" onclick="event.stopPropagation();openProtoDetalle('${p.id}')">📋 Evaluaciones</button>`
         }
       </div>
     </div>`;
@@ -2142,18 +2169,31 @@ function renderProtoForm() {
           </div>
           <div class="fgrp">
             <label class="fl">Técnico asignado</label>
-            <select class="fi" id="ev-filter-tec" style="width:auto;">
+            <select class="fi" id="var-tec-${v.id}" style="width:auto;">
               <option value="">Cualquiera del protocolo</option>
             </select>
           </div>
           <div class="fgrp">
             <label class="fl">Recordatorio</label>
-            <select class="fi" style="width:auto;">
+            <select class="fi" id="var-rec-${v.id}" style="width:auto;">
               <option>1 día antes</option>
               <option selected>2 días antes</option>
               <option>3 días antes</option>
               <option>7 días antes</option>
             </select>
+          </div>
+        </div>
+        <!-- FÓRMULA CALCULADA OPCIONAL -->
+        <div style="margin-top:10px;padding-top:10px;border-top:1px dashed var(--bd);">
+          <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;">
+            <label class="fl" style="margin:0;font-size:11px;font-weight:700;color:var(--gm);">🔢 Variable calculada (opcional)</label>
+            <span style="font-size:10px;color:var(--tl);font-weight:400;">Si esta variable se obtiene a partir de otras, ingresá la fórmula</span>
+          </div>
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;">
+            <div style="flex:1;min-width:200px;">
+              <input class="fi" type="text" id="var-formula-${v.id}" placeholder='ej. Rendimiento / Altura  ó  (A + B) / 2' style="font-family:monospace;font-size:12px;">
+              <div style="font-size:10px;color:var(--tl);margin-top:3px;">Usá los nombres exactos de otras variables del mismo estadio. Operadores: + − × / ( )</div>
+            </div>
           </div>
         </div>
       </div>
@@ -2210,12 +2250,25 @@ function renderProtoForm() {
 
         <div style="font-size:11px;font-weight:700;text-transform:uppercase;letter-spacing:0.8px;color:var(--tm);margin:18px 0 8px;">📋 Historial del lote y condiciones generales</div>
         <div class="fg">
-          <div class="fgrp"><label class="fl">Cultivo antecesor</label><input class="fi" type="text" placeholder="ej. Soya — Soya — Maíz"></div>
-          <div class="fgrp"><label class="fl">Sistema de labranza</label><select class="fi"><option selected>Siembra directa</option><option>Labranza convencional</option><option>Labranza mínima</option></select></div>
-          <div class="fgrp"><label class="fl">Densidad de siembra (semillas/ha)</label><input class="fi" type="number" placeholder="ej. 280000"></div>
-          <div class="fgrp"><label class="fl">Volumen de aplicación (L/ha)</label><input class="fi" type="number" placeholder="ej. 60"></div>
+          <div class="fgrp"><label class="fl">Cultivo antecesor</label><input class="fi" id="pf-antecesor" type="text" placeholder="ej. Soya — Soya — Maíz"></div>
+          <div class="fgrp"><label class="fl">Sistema de labranza</label><select class="fi" id="pf-labranza"><option selected>Siembra directa</option><option>Labranza convencional</option><option>Labranza mínima</option></select></div>
+          <div class="fgrp"><label class="fl">Densidad de siembra (semillas/ha)</label><input class="fi" id="pf-densidad" type="number" placeholder="ej. 280000" oninput="_calcSemMetro()"></div>
+          <div class="fgrp"><label class="fl">Distancia entre surcos (cm)</label><input class="fi" id="pf-dist-surcos" type="number" placeholder="ej. 45" oninput="_calcSemMetro()"></div>
+          <div class="fgrp" style="background:var(--gl);border:1px solid var(--gb);border-radius:8px;padding:10px 12px;">
+            <label class="fl" style="color:var(--gm);font-weight:700;">Semillas por metro lineal <span style="font-size:10px;font-weight:400;">(para cálculo de % emergencia)</span></label>
+            <div style="display:flex;align-items:center;gap:8px;">
+              <input class="fi" id="pf-sem-metro" type="number" step="0.1" placeholder="ej. 12.6" style="max-width:120px;" oninput="this.dataset.manualEdit='1'">
+              <span style="font-size:11px;color:var(--tl);" id="pf-sem-metro-hint">Se calcula automáticamente si ingresás semillas/ha y distancia entre surcos. También podés editarlo directo.</span>
+            </div>
+          </div>
+          <div class="fgrp" style="background:#fff8e1;border:1px solid #f9a825;border-radius:8px;padding:10px 12px;">
+            <label class="fl" style="color:#e65100;font-weight:700;">Superficie de la unidad experimental (m²) <span style="font-size:10px;font-weight:400;">(para cálculo de rendimiento en kg/ha)</span></label>
+            <input class="fi" id="pf-superf-ue" type="number" step="0.1" placeholder="ej. 15.6" style="max-width:120px;">
+            <div style="font-size:10px;color:var(--tl);margin-top:4px;">Largo × ancho de la parcela en campo. Se usa para corregir el rendimiento cosechado.</div>
+          </div>
+          <div class="fgrp"><label class="fl">Volumen de aplicación (L/ha)</label><input class="fi" id="pf-volumen" type="number" placeholder="ej. 60"></div>
           <div class="fgrp fgr"><label class="fl">Observaciones generales del manejo</label>
-            <textarea class="fi" rows="2" placeholder="Condiciones del suelo, historial de plagas o enfermedades, particularidades del lote..."></textarea></div>
+            <textarea class="fi" id="pf-obs-manejo" rows="2" placeholder="Condiciones del suelo, historial de plagas o enfermedades, particularidades del lote..."></textarea></div>
         </div>
       </div>
     </div>
@@ -2227,9 +2280,9 @@ function renderProtoForm() {
       </div>
       <div class="step-body">
         <div class="fg">
-          <div class="fgrp fgr"><label class="fl">Observaciones del cronograma y condiciones especiales</label><textarea class="fi" rows="3" placeholder="Notas sobre condiciones del suelo, historial del lote, consideraciones especiales para los técnicos..."></textarea></div>
-          <div class="fgrp"><label class="fl">Día de campo (estimado)</label><input class="fi" type="date"></div>
-          <div class="fgrp"><label class="fl">Presentación de informe (estimado)</label><input class="fi" type="date"></div>
+          <div class="fgrp fgr"><label class="fl">Observaciones del cronograma y condiciones especiales</label><textarea class="fi" id="pf-obs-crono" rows="3" placeholder="Notas sobre condiciones del suelo, historial del lote, consideraciones especiales para los técnicos..."></textarea></div>
+          <div class="fgrp"><label class="fl">Día de campo (estimado)</label><input class="fi" id="pf-dia-campo" type="date"></div>
+          <div class="fgrp"><label class="fl">Presentación de informe (estimado)</label><input class="fi" id="pf-informe" type="date"></div>
         </div>
       </div>
     </div>
@@ -2255,6 +2308,50 @@ function renderProtoForm() {
     setVal('pf-objetivo',   p.objetivo);
     // Tipo de ensayo
     setVal('pf-tipo',       p.tipo);
+    // Historial y condiciones
+    if (p.manejo) {
+      setVal('pf-antecesor',  p.manejo.antecesor);
+      setVal('pf-labranza',   p.manejo.labranza);
+      setVal('pf-densidad',   p.manejo.densidad);
+      setVal('pf-volumen',    p.manejo.volumen);
+      setVal('pf-obs-manejo', p.manejo.obsManejo);
+      setVal('pf-obs-crono',  p.manejo.obsCrono);
+      setVal('pf-dia-campo',  p.manejo.diaCampo);
+      setVal('pf-informe',    p.manejo.informe);
+    }
+    // Campos de densidad/emergencia (raíz del protocolo)
+    setVal('pf-dist-surcos', p.distSurcos);
+    setVal('pf-sem-metro',   p.semillas_por_metro);
+    setVal('pf-superf-ue',   p.superficieUE);
+    // Fertilización de base guardada
+    if (p.fertilizacion?.length) {
+      const tbody = document.getElementById('tabla-fertilizacion');
+      if (tbody) {
+        tbody.innerHTML = '';
+        p.fertilizacion.forEach(f => {
+          const n = Date.now() + Math.random();
+          const tr = document.createElement('tr');
+          tr.id = 'fert-row-' + n;
+          tr.innerHTML = `
+            <td><div style="display:flex;align-items:center;gap:6px;">
+              <div>
+                <input class="fi fert-nombre" type="text" value="${f.nombre||''}" readonly style="background:var(--si);font-size:12px;min-width:120px;" data-prod-id="${f.prodId||''}">
+                <input class="fi fert-ia" type="text" value="${f.ia||''}" readonly style="background:var(--si);font-size:11px;color:var(--tl);min-width:80px;margin-top:2px;">
+              </div>
+              <button class="btn bo bs" style="font-size:11px;white-space:nowrap;" onclick="abrirCatFert('fert-row-${n}')">📦 Del catálogo</button>
+              <span class="fert-badge" style="${f.nombre?'':'display:none;'}font-size:10px;background:var(--gl);color:var(--gm);border-radius:12px;padding:2px 7px;font-weight:700;">${f.nombre?'✓ '+f.nombre:''}</span>
+            </div></td>
+            <td><input class="fi fert-ia-vis" type="text" value="${f.ia||''}" readonly style="background:var(--si);font-size:12px;min-width:80px;color:var(--tl);"></td>
+            <td><input class="fi fert-conc" type="text" value="${f.conc||''}" readonly style="background:var(--si);font-size:12px;min-width:70px;color:var(--tl);"></td>
+            <td><div class="iuw" style="min-width:140px;"><input class="fi fert-dosis" type="number" value="${f.dosis||''}" placeholder="ej. 100" min="0" step="any" style="margin:0;"><select class="us fert-unidad-dosis">${medidasDosisOptions(f.unidadDosis||'kg/ha')}</select></div></td>
+            <td><select class="fi sel-momento fert-momento" style="max-width:140px;">${getMomentoOpts(f.momento)}</select></td>
+            <td><select class="fi fert-metodo" style="max-width:120px;"><option${f.metodo==='Al voleo'?' selected':''}>Al voleo</option><option${f.metodo==='Incorporado'?' selected':''}>Incorporado</option><option${f.metodo==='En banda'?' selected':''}>En banda</option><option${f.metodo==='Foliar'?' selected':''}>Foliar</option></select></td>
+            <td><div style="display:flex;align-items:center;gap:4px;"><span style="font-size:11px;color:var(--tl);">Bs</span><input class="fi fert-costo" type="number" value="${f.costo||''}" placeholder="0" style="max-width:80px;" min="0" step="0.01"></div></td>
+            <td><button class="btn bd2 bs" onclick="this.closest('tr').remove()">✕</button></td>`;
+          tbody.appendChild(tr);
+        });
+      }
+    }
   }
 
   // Cargar tratamientos guardados en modo edición
@@ -2310,22 +2407,51 @@ function renderProtoForm() {
 
   // Restaurar variables seleccionadas en modo edición
   if (!isNuevo && p?.vars?.length) {
+    // Poblar técnicos en selects de cada variable (necesita el center del protocolo)
+    const tecs = getTecnicos(p.centerId || p.center || '');
+    const tecOpts = '<option value="">Cualquiera del protocolo</option>' +
+      tecs.map(u => `<option value="${u.id}">${u.nombre}</option>`).join('');
+
     p.vars.forEach(v => {
       const cb = document.getElementById('vcheck-' + v.id);
-      if (cb) {
-        cb.checked = true;
-        // Mostrar panel de configuración
-        const vpc = document.getElementById('vpc-' + v.id);
-        if (vpc) vpc.style.display = 'block';
-        const row = document.getElementById('vpr-' + v.id);
-        if (row) row.style.borderColor = 'var(--gm)';
-        // Pre-seleccionar modo (fecha/dds/dde/estadio)
-        const modoSel = vpc?.querySelector('select');
-        if (modoSel && v.modo) modoSel.value = v.modo;
-        // Pre-cargar valor
+      if (!cb) return;
+      cb.checked = true;
+      const vpc = document.getElementById('vpc-' + v.id);
+      if (vpc) vpc.style.display = 'block';
+      const row = document.getElementById('vpr-' + v.id);
+      if (row) { row.style.borderColor = 'var(--gb)'; row.style.background = 'var(--gl)'; }
+
+      // Pre-seleccionar modo (fecha/dds/dde/estadio)
+      const modoSel = vpc?.querySelector('select');
+      if (modoSel && v.modo) {
+        modoSel.value = v.modo;
+        // Disparar el toggle para ajustar la UI según el modo
+        toggleVarFechaMode(modoSel, v.id);
+      }
+
+      // Pre-cargar valor según modo
+      if (v.modo === 'estadio') {
+        const estadioSel = document.getElementById('vpes-' + v.id);
+        if (estadioSel && v.valor) estadioSel.value = v.valor;
+      } else {
         const valInput = document.querySelector('#vpf-' + v.id + ' input');
         if (valInput && v.valor) valInput.value = v.valor;
       }
+
+      // Restaurar técnico asignado
+      const tecSel = document.getElementById('var-tec-' + v.id);
+      if (tecSel) {
+        tecSel.innerHTML = tecOpts;
+        if (v.tec) tecSel.value = v.tec;
+      }
+
+      // Restaurar recordatorio
+      const recSel = document.getElementById('var-rec-' + v.id);
+      if (recSel && v.recordatorio) recSel.value = v.recordatorio;
+
+      // Restaurar fórmula calculada
+      const formulaInput = document.getElementById('var-formula-' + v.id);
+      if (formulaInput && v.formula) formulaInput.value = v.formula;
     });
   }
 
@@ -2422,6 +2548,66 @@ function addEvalProg() {
   toast('Evaluación ' + evalProgCount + ' agregada');
 }
 
+// ===================== SEMÁFORO FENOLÓGICO =====================
+/**
+ * Para un protocolo con proto.fecha (fecha de siembra) y una variable con v.modo==='estadio' + v.valor=código,
+ * busca el DDS de ese estadio en CULTIVOS y calcula la ventana de evaluación.
+ * Retorna: { estado, label, fechaEstimada, ddsRef, ddsHoy, ventana, fechaDesde, fechaHasta }
+ * estado: 'evaluada' | 'en_ventana' | 'proximo' | 'vencida' | 'sin_dds'
+ */
+function getSemaforoVar(proto, varDef) {
+  if (!varDef || varDef.modo !== 'estadio' || !varDef.valor) return null;
+  if (!proto.fecha) return null;
+
+  // Buscar el DDS del estadio en CULTIVOS
+  const cultivoMatch = CULTIVOS.find(c =>
+    (c.cultivo === proto.cultivo || c.cultivo === proto.variedad) && c.fenologia && c.fenologia.length
+  );
+  if (!cultivoMatch) return null;
+  const stage = cultivoMatch.fenologia.find(s => s.codigo === varDef.valor);
+  if (!stage) return null;
+  if (!stage.dds || stage.dds <= 0) return { estado: 'sin_dds', label: varDef.valor, ddsRef: 0 };
+
+  const VENTANA = 7; // ±7 días por defecto
+  const fechaSiembra = new Date(proto.fecha + 'T00:00:00');
+  const hoy = new Date(); hoy.setHours(0,0,0,0);
+  const ddsHoy = Math.floor((hoy - fechaSiembra) / 86400000);
+
+  const fechaEstimada = new Date(fechaSiembra); fechaEstimada.setDate(fechaEstimada.getDate() + stage.dds);
+  const fechaDesde    = new Date(fechaSiembra); fechaDesde.setDate(fechaDesde.getDate() + stage.dds - VENTANA);
+  const fechaHasta    = new Date(fechaSiembra); fechaHasta.setDate(fechaHasta.getDate() + stage.dds + VENTANA);
+
+  const fmtDate = d => d.toLocaleDateString('es-BO', { day:'numeric', month:'short' });
+
+  let estado, label;
+  if (ddsHoy < stage.dds - VENTANA) {
+    const diasFaltan = stage.dds - VENTANA - ddsHoy;
+    estado = 'proximo';
+    label = `En ${diasFaltan} días (desde ${fmtDate(fechaDesde)})`;
+  } else if (ddsHoy <= stage.dds + VENTANA) {
+    const diff = stage.dds - ddsHoy;
+    estado = 'en_ventana';
+    label = diff > 0 ? `En ventana — faltan ${diff} días` : diff === 0 ? '¡Hoy!' : `En ventana — ${Math.abs(diff)} días pasados`;
+  } else {
+    estado = 'vencida';
+    label = `Vencida el ${fmtDate(fechaHasta)}`;
+  }
+
+  return { estado, label, fechaEstimada, ddsRef: stage.dds, ddsHoy, ventana: VENTANA, fechaDesde, fechaHasta,
+    fDesde: fmtDate(fechaDesde), fHasta: fmtDate(fechaHasta), fEstimada: fmtDate(fechaEstimada) };
+}
+
+function _semaforoChip(sem, varDef) {
+  if (!sem) return '';
+  const chips = {
+    en_ventana: `<span style="background:#fff3e0;color:#f57c00;border:1px solid #ffcc80;border-radius:12px;padding:2px 9px;font-size:10px;font-weight:700;">⏰ ${sem.label}</span>`,
+    proximo:    `<span style="background:#f5f5f5;color:#888;border:1px solid #ddd;border-radius:12px;padding:2px 9px;font-size:10px;font-weight:700;">⏳ ${sem.label}</span>`,
+    vencida:    `<span style="background:#ffebee;color:#c62828;border:1px solid #ef9a9a;border-radius:12px;padding:2px 9px;font-size:10px;font-weight:700;">❌ ${sem.label}</span>`,
+    sin_dds:    `<span style="background:#fffde7;color:#f57f17;border:1px solid #ffe082;border-radius:12px;padding:2px 9px;font-size:10px;">⚠ DDS no configurado para ${varDef?.valor||''}</span>`,
+  };
+  return chips[sem.estado] || '';
+}
+
 // ===================== EVALUACIONES — flujo por protocolo =====================
 // evalContext niveles:
 //   nivel 1-home:  {}
@@ -2497,8 +2683,13 @@ function renderEvalPage() {
 // ─── NIVEL 1-HOME (sidebar Evaluaciones) ────────────────────────────────────
 function renderNivel1Home(container) {
   const _ucEval = getUserCenters();
-  const optProtos = PROTOS.filter(p=>p.estado==='aprobado' && _ucEval.includes(p.center))
+  const protosAprobados  = PROTOS.filter(p => p.estado === 'aprobado' && _ucEval.includes(p.center));
+  const protosNoAprobados = PROTOS.filter(p => p.estado !== 'aprobado' && _ucEval.includes(p.center));
+
+  const optProtos = protosAprobados
     .map(p=>`<option value="${p.id}">${p.nombre} — ${CENTERS_DATA.find(c=>c.id===p.center)?.nombre||p.center}</option>`).join('');
+
+  const estadoLabel = { borrador:'📝 Borrador', pendiente:'⏳ Pendiente de aprobación', revision:'↩ En revisión' };
 
   container.innerHTML = `
     <div class="sh">
@@ -2513,111 +2704,244 @@ function renderNivel1Home(container) {
     <div class="sh"><div class="sh-t" style="font-size:16px;">Ir a un protocolo específico</div></div>
     <div class="card card-pad">
       <div class="fgrp">
-        <label class="fl">Seleccioná el protocolo</label>
-        <select class="fi" id="sel-proto-home" onchange="if(this.value)irEvalProtocolo(this.value)">
-          <option value="">— Seleccioná —</option>${optProtos}
-        </select>
+        <label class="fl">Seleccioná el protocolo (aprobados)</label>
+        ${optProtos
+          ? `<select class="fi" id="sel-proto-home" onchange="if(this.value)irEvalProtocolo(this.value)">
+               <option value="">— Seleccioná —</option>${optProtos}
+             </select>`
+          : `<div style="font-size:13px;color:var(--tl);padding:8px 0;">
+               Sin protocolos aprobados para tus centers.
+               ${protosNoAprobados.length ? `Tenés ${protosNoAprobados.length} protocolo${protosNoAprobados.length>1?'s':''} pendiente${protosNoAprobados.length>1?'s':''} de aprobación.` : ''}
+             </div>`}
       </div>
     </div>
-    <div class="sh" style="margin-top:6px;"><div class="sh-t" style="font-size:16px;">Resumen de avance — todos los protocolos</div></div>
-    <div class="card">
+
+    ${protosNoAprobados.length ? `
+    <div class="sh" style="margin-top:6px;">
+      <div class="sh-t" style="font-size:14px;color:var(--tl);">Protocolos en preparación (no disponibles para evaluación)</div>
+    </div>
+    <div class="card" style="margin-bottom:16px;">
       <table>
-        <thead><tr><th>Protocolo</th><th>Center</th><th>Variables programadas</th><th>Avance unid. exp.</th><th>Estado</th><th></th></tr></thead>
+        <thead><tr><th>Protocolo</th><th>Cultivo</th><th>Estado</th><th></th></tr></thead>
         <tbody>
-          ${PROTOS.filter(p=>p.estado==='aprobado' && _ucEval.includes(p.center)).map(p=>`
-            <tr style="cursor:pointer;" onclick="irEvalProtocolo('${p.id}')">
-              <td><strong>${p.nombre}</strong><div style="font-size:10px;color:var(--tl);">${p.cultivo}</div></td>
-              <td>${CENTERS_DATA.find(c=>c.id===p.center)?.nombre||p.center}</td>
-              <td style="font-size:11px;">${p.vars.length} variables · ${[...new Set(p.vars.map(v=>v.valor))].length} fechas</td>
-              <td>
-                <div style="font-size:11px;color:var(--tm);margin-bottom:3px;">${p.parcDone}/${p.parcTotal}</div>
-                <div class="pb" style="width:100px;"><div class="pbf ${p.pct<40?'d':p.pct<75?'w':''}" style="width:${p.pct}%"></div></div>
-              </td>
-              <td><span class="pill ${p.pct===100?'p-ok':p.pct>0?'p-sky':'p-none'}">${p.pct===100?'✓ Completo':p.pct>0?'▶ En curso':'○ Sin iniciar'}</span></td>
-              <td><button class="btn bp bs" onclick="event.stopPropagation();irEvalProtocolo('${p.id}')">Ver →</button></td>
+          ${protosNoAprobados.map(p=>`
+            <tr>
+              <td><strong>${p.nombre}</strong></td>
+              <td style="font-size:12px;">${p.cultivo}</td>
+              <td><span class="pill p-none" style="font-size:11px;">${estadoLabel[p.estado]||p.estado}</span></td>
+              <td><button class="btn bo bs" style="font-size:11px;" onclick="selectedProto=PROTOS.find(x=>x.id==='${p.id}');goTo('detalle-protocolo')">Ver →</button></td>
             </tr>`).join('')}
         </tbody>
       </table>
-    </div>`;
+    </div>` : ''}
+
+    <div class="sh" style="margin-top:6px;"><div class="sh-t" style="font-size:16px;">Resumen de avance — protocolos aprobados</div></div>
+    ${protosAprobados.length === 0
+      ? `<div class="card card-pad" style="color:var(--tl);font-size:13px;">Sin protocolos aprobados. Aprobá un protocolo desde la sección Protocolos para habilitar las evaluaciones.</div>`
+      : `<div class="card">
+          <table>
+            <thead><tr><th>Protocolo</th><th>Center</th><th>Variables programadas</th><th>Avance unid. exp.</th><th>Estado</th><th></th></tr></thead>
+            <tbody>
+              ${protosAprobados.map(p=>`
+                <tr style="cursor:pointer;" onclick="irEvalProtocolo('${p.id}')">
+                  <td><strong>${p.nombre}</strong><div style="font-size:10px;color:var(--tl);">${p.cultivo}</div></td>
+                  <td>${CENTERS_DATA.find(c=>c.id===p.center)?.nombre||p.center}</td>
+                  <td style="font-size:11px;">${p.vars.length} var · ${(() => { const b=getDDSBuckets(p); return Object.keys(b).length; })()} momentos</td>
+                  <td>
+                    <div style="font-size:11px;color:var(--tm);margin-bottom:3px;">${p.momentosDone||0}/${p.momentosTotal||0} eval.</div>
+                    <div class="pb" style="width:100px;"><div class="pbf ${(p.pct||0)<40?'d':(p.pct||0)<75?'w':''}" style="width:${p.pct||0}%"></div></div>
+                  </td>
+                  <td><span class="pill ${(p.pct||0)===100?'p-ok':(p.pct||0)>0?'p-sky':'p-none'}">${(p.pct||0)===100?'✓ Completo':(p.pct||0)>0?'▶ En curso':'○ Sin iniciar'}</span></td>
+                  <td style="white-space:nowrap;">
+                    <button class="btn bp bs" style="margin-right:4px;" onclick="event.stopPropagation();irEvalProtocolo('${p.id}')">Ver →</button>
+                    <button class="btn bo bs" title="PDF evaluaciones del protocolo" onclick="event.stopPropagation();imprimirEvaluacionesProto('${p.id}')">📄</button>
+                  </td>
+                </tr>`).join('')}
+            </tbody>
+          </table>
+        </div>`}`;
 }
 
 // ─── NIVEL 1-PROTO (evaluaciones de un protocolo específico) ─────────────────
 function renderNivel1Proto(proto, container) {
-  // Agrupar variables por DDS → "fechas de evaluación"
   const buckets = getDDSBuckets(proto);
-  const bucketList = Object.entries(buckets).sort((a,b)=>parseInt(a[1].valor)-parseInt(b[1].valor));
+  // Ordenar por valor numérico del estadio/DDS
+  const bucketList = Object.entries(buckets).sort((a,b) => parseFloat(a[1].valor) - parseFloat(b[1].valor));
+  const bloques = getBloques(proto);
+  const totalUEs = bloques.length * proto.trats.length;
 
-  // Calcular historial por DDS: cuántas parcelas tienen datos
-  const historial = bucketList.map(([key, bucket]) => {
-    const done = Object.keys(EVAL_STATE_PROG).filter(k=>k.startsWith(proto.id+'-') && k.endsWith('-'+key) && EVAL_STATE_PROG[k]).length;
-    return { key, bucket, done, total: proto.parcTotal };
+  // ── Recalcular métricas correctas desde EVAL_STATE_PROG ──────────────────
+  const doneProgKeys = Object.keys(EVAL_STATE_PROG).filter(k => k.startsWith(proto.id+'-') && EVAL_STATE_PROG[k]);
+  const totalMomentos = bucketList.length * totalUEs;
+  const doneMomentos  = doneProgKeys.length;
+  const uesConDatos   = new Set(doneProgKeys.map(k => { const p = k.split('-'); return p[1]+'-'+p[2]; }));
+  const pctAvance     = totalMomentos > 0 ? Math.round(doneMomentos / totalMomentos * 100) : 0;
+
+  // ── Por estadio: cuántas UEs están hechas y cuáles faltan ────────────────
+  const historial = bucketList.map(([bKey, bucket]) => {
+    const doneUEsSet = new Set(
+      doneProgKeys.filter(k => k.endsWith('-'+bKey)).map(k => { const p = k.split('-'); return p[1]+'-'+p[2]; })
+    );
+    // UEs pendientes: todas menos las hechas
+    const pendientes = [];
+    bloques.forEach(bl => {
+      proto.trats.forEach((t, ti) => {
+        const ueKey = bl.n+'-'+ti;
+        if (!doneUEsSet.has(ueKey)) {
+          pendientes.push({ bloque: bl.n, ti, tratLabel: t.label||('T'+(ti+1)), tratNombre: t.nombre||'' });
+        }
+      });
+    });
+    return { bKey, bucket, doneUEs: doneUEsSet.size, totalUEs, pendientes };
   });
+
+  const histDone    = historial.filter(h => h.doneUEs > 0);
+  const histPend    = historial.filter(h => h.doneUEs < h.totalUEs);
+  const primerPend  = histPend[0]?.bKey || bucketList[0]?.[0] || '';
 
   container.innerHTML = `
     <div class="sh">
       <div>
         <div class="sh-t">Evaluaciones — ${proto.nombre}</div>
-        <div class="sh-d">${TL[proto.tipo]} · ${proto.cultivo} · ${CENTERS_DATA.find(c=>c.id===proto.center)?.nombre||proto.center} · ${proto.trats.length} tratamientos · ${proto.parcTotal} unidades exp.</div>
+        <div class="sh-d">${TL[proto.tipo]||proto.tipo} · ${proto.cultivo} · ${CENTERS_DATA.find(c=>c.id===proto.center)?.nombre||proto.center}</div>
       </div>
-      <button class="btn bo" onclick="evalContext={};goTo('evaluaciones')">← Volver</button>
+      <div style="display:flex;gap:8px;">
+        <button class="btn bo" onclick="imprimirEvaluaciones('${proto.id}')">📄 PDF</button>
+        <button class="btn bo" onclick="evalContext={};goTo('evaluaciones')">← Volver</button>
+      </div>
     </div>
 
-    <!-- STATS -->
+    <!-- ── MÉTRICAS CORRECTAS ─────────────────────────────────────────────── -->
     <div class="stats g4" style="margin-bottom:18px;">
-      <div class="stat sg"><div class="sn">${proto.vars.length}</div><div class="sl">Variables a evaluar</div></div>
-      <div class="stat so"><div class="sn">${bucketList.length}</div><div class="sl">Fechas programadas</div><div class="ss2">Por DDS/DDE/Fecha</div></div>
-      <div class="stat ss"><div class="sn">${proto.parcDone}/${proto.parcTotal}</div><div class="sl">Parcelas con datos</div></div>
-      <div class="stat ${proto.pct===100?'sg':proto.pct>0?'so':'sr'}"><div class="sn">${proto.pct}%</div><div class="sl">Avance general</div></div>
+      <div class="stat sg">
+        <div class="sn">${proto.vars.length}</div>
+        <div class="sl">Variables</div>
+        <div class="ss2">${bucketList.length} momento${bucketList.length!==1?'s':''} de evaluación</div>
+      </div>
+      <div class="stat so">
+        <div class="sn">${totalUEs}</div>
+        <div class="sl">Unid. experimentales</div>
+        <div class="ss2">${proto.trats.length} trat. × ${bloques.length} bloques</div>
+      </div>
+      <div class="stat ss">
+        <div class="sn">${doneMomentos}/${totalMomentos}</div>
+        <div class="sl">Evaluaciones completadas</div>
+        <div class="ss2">${uesConDatos.size} UE${uesConDatos.size!==1?'s':''} con algún dato</div>
+      </div>
+      <div class="stat ${pctAvance===100?'sg':pctAvance>0?'so':'sr'}">
+        <div class="sn">${pctAvance}%</div>
+        <div class="sl">Avance general</div>
+        <div class="ss2">${doneMomentos} de ${totalMomentos} eval.</div>
+      </div>
     </div>
 
-    <!-- HISTORIAL POR FECHA DE EVALUACIÓN -->
-    <div class="sh">
-      <div class="sh-t" style="font-size:16px;">Historial de evaluaciones realizadas</div>
+    <!-- ── BARRA DE PROGRESO GLOBAL ─────────────────────────────────────────── -->
+    <div style="margin-bottom:20px;">
+      <div class="pb" style="height:10px;border-radius:6px;">
+        <div class="pbf ${pctAvance<40?'d':pctAvance<80?'w':''}" style="width:${pctAvance}%;border-radius:6px;transition:width .4s;"></div>
+      </div>
     </div>
-    ${historial.filter(h=>h.done>0).length === 0
+
+    <!-- ── HISTORIAL POR ESTADIO ─────────────────────────────────────────────── -->
+    <div class="sh" style="margin-top:4px;">
+      <div class="sh-t" style="font-size:16px;">Historial por estadio / momento</div>
+    </div>
+
+    ${histDone.length === 0
       ? `<div class="card card-pad" style="color:var(--tl);font-size:13px;">Aún no hay evaluaciones registradas para este protocolo.</div>`
-      : historial.filter(h=>h.done>0).map(h=>`
+      : histDone.map(h => {
+          const pctH = Math.round(h.doneUEs / h.totalUEs * 100);
+          const faltanChips = h.pendientes.slice(0, 8).map(ue =>
+            `<span style="background:var(--redl);color:var(--red,#b91c1c);border-radius:5px;padding:1px 7px;font-size:10px;font-weight:600;">${ue.tratLabel} B${ue.bloque}</span>`
+          ).join(' ');
+          const masStr = h.pendientes.length > 8 ? `<span style="font-size:10px;color:var(--tl);">+${h.pendientes.length-8} más</span>` : '';
+          return `
         <div class="card" style="margin-bottom:10px;overflow:hidden;">
-          <div style="padding:11px 16px;background:var(--gl);border-bottom:1px solid var(--bd);display:flex;align-items:center;gap:10px;">
-            <span style="background:var(--gm);color:#fff;border-radius:20px;padding:2px 10px;font-size:11px;font-weight:700;">⏱ ${h.bucket.modo} ${h.bucket.valor}</span>
-            <div style="flex:1;font-weight:600;font-size:13px;">${h.bucket.vars.map(v=>v.nombre).join(' · ')}</div>
-            <span style="font-size:12px;color:var(--gm);font-weight:700;">✓ ${h.done}/${h.total} unid. exp.</span>
-            <button class="btn bo bs" onclick="irEvalGrilla('${proto.id}','${h.key}')">Ver / editar →</button>
-          </div>
-          <div style="padding:10px 16px;display:flex;gap:12px;font-size:12px;color:var(--tm);">
-            <span>Técnico: <strong>${h.bucket.tecnico}</strong></span>
-            <span>Recordatorio: ${h.bucket.vars[0]?.recordatorio||'—'}</span>
-            <span>${h.bucket.vars.length} variable${h.bucket.vars.length>1?'s':''}</span>
-          </div>
-          <div style="padding:0 16px 10px;"><div class="pb"><div class="pbf" style="width:${Math.round(h.done/h.total*100)}%"></div></div></div>
-        </div>`).join('')}
-
-    <!-- EVALUACIONES PENDIENTES -->
-    <div class="sh" style="margin-top:6px;">
-      <div class="sh-t" style="font-size:16px;">Evaluaciones pendientes</div>
-      <button class="btn bp" onclick="irEvalGrilla('${proto.id}','${historial.find(h=>h.done<h.total)?.key||bucketList[0]?.[0]||''}')">➕ Registrar nueva evaluación</button>
-    </div>
-    ${historial.filter(h=>h.done<h.total).length===0
-      ? `<div class="card card-pad" style="color:var(--gm);font-size:13px;">✓ Todas las unidades experimentales están evaluadas para todas las fechas.</div>`
-      : historial.filter(h=>h.done<h.total).map(h=>`
-        <div class="card" style="margin-bottom:8px;overflow:hidden;">
-          <div style="padding:11px 16px;display:flex;align-items:center;gap:10px;">
-            <span style="background:var(--skyl);color:var(--sky);border-radius:20px;padding:2px 10px;font-size:11px;font-weight:700;">⏱ ${h.bucket.modo} ${h.bucket.valor}</span>
+          <div style="padding:10px 16px;background:var(--gl);border-bottom:1px solid var(--bd);display:flex;align-items:center;gap:10px;">
+            <span style="background:var(--gm);color:#fff;border-radius:20px;padding:2px 11px;font-size:11px;font-weight:700;">${h.bucket.modo} ${h.bucket.valor}</span>
             <div style="flex:1;">
               <div style="font-weight:600;font-size:13px;">${h.bucket.vars.map(v=>v.nombre).join(' · ')}</div>
-              <div style="font-size:11px;color:var(--tl);margin-top:2px;">${h.bucket.vars.length} variable${h.bucket.vars.length>1?'s':''} · Técnico: ${h.bucket.tecnico} · ${h.bucket.vars[0]?.recordatorio||''}</div>
+              <div style="font-size:11px;color:var(--tl);">${h.bucket.vars.length} variable${h.bucket.vars.length!==1?'s':''} · ${h.bucket.tecnico||'—'}</div>
             </div>
-            <span style="font-size:12px;color:var(--earth);font-weight:600;">${h.done>0?h.done+'/'+h.total+' unid. exp.':'Sin iniciar'}</span>
-            <button class="btn bp bs" onclick="irEvalGrilla('${proto.id}','${h.key}')">📋 Evaluar unidades exp. →</button>
+            <div style="text-align:right;">
+              <div style="font-size:13px;font-weight:700;color:${h.doneUEs===h.totalUEs?'var(--gm)':'var(--earth)'};">✓ ${h.doneUEs}/${h.totalUEs} UEs</div>
+              <div style="font-size:11px;color:var(--tl);">${pctH}% completo</div>
+            </div>
+            <button class="btn bo bs" onclick="irEvalGrilla('${proto.id}','${h.bKey}')">Ver / editar →</button>
           </div>
-          ${h.done>0?`<div style="padding:0 16px 10px;"><div class="pb"><div class="pbf w" style="width:${Math.round(h.done/h.total*100)}%"></div></div></div>`:''}
-        </div>`).join('')}
+          <div style="padding:8px 16px;">
+            <div class="pb" style="height:6px;margin-bottom:6px;"><div class="pbf" style="width:${pctH}%;"></div></div>
+            ${h.pendientes.length > 0
+              ? `<div style="display:flex;align-items:center;gap:5px;flex-wrap:wrap;">
+                   <span style="font-size:10px;color:var(--tl);margin-right:2px;">Faltan:</span>
+                   ${faltanChips}${masStr}
+                 </div>`
+              : `<div style="font-size:11px;color:var(--gm);font-weight:600;">✓ Todas las UEs evaluadas en este estadio</div>`}
+          </div>
+        </div>`; }).join('')}
+
+    <!-- ── EVALUACIONES PENDIENTES ─────────────────────────────────────────────── -->
+    <div class="sh" style="margin-top:16px;">
+      <div class="sh-t" style="font-size:16px;">Evaluaciones pendientes</div>
+      ${primerPend ? `<button class="btn bp" onclick="irEvalGrilla('${proto.id}','${primerPend}')">➕ Registrar evaluación</button>` : ''}
+    </div>
+
+    ${histPend.length === 0
+      ? `<div class="card card-pad" style="color:var(--gm);font-size:13px;">✓ Todas las UEs están evaluadas en todos los estadios.</div>`
+      : histPend.map(h => {
+          const pctH = Math.round(h.doneUEs / h.totalUEs * 100);
+          // Semáforo fenológico
+          let semBand = '';
+          const firstVar = h.bucket.vars[0];
+          if (firstVar && h.bucket.modo === 'estadio') {
+            const sem = getSemaforoVar(proto, firstVar);
+            if (sem) {
+              const semChip = _semaforoChip(sem, firstVar);
+              const bg = sem.estado === 'en_ventana' ? 'background:var(--goldl);'
+                       : sem.estado === 'vencida'    ? 'background:var(--redl);' : 'background:var(--gl);';
+              semBand = `<div style="${bg}padding:5px 16px;border-bottom:1px solid var(--bd);display:flex;align-items:center;gap:8px;flex-wrap:wrap;">
+                <span style="font-size:11px;color:var(--tl);">Ventana:</span>
+                ${semChip}
+                ${sem.fEstimada ? `<span style="font-size:11px;color:var(--tl);">Est. <strong>${sem.fEstimada}</strong> · ${sem.fDesde} – ${sem.fHasta}</span>` : ''}
+              </div>`;
+            }
+          }
+          // Tabla de UEs pendientes compacta
+          const rowsPend = h.pendientes.map(ue =>
+            `<span style="display:inline-flex;align-items:center;gap:4px;background:var(--bd);border-radius:6px;padding:2px 8px;font-size:11px;margin:2px;">
+               <span style="font-weight:700;">${ue.tratLabel}</span>
+               <span style="color:var(--tl);">B${ue.bloque}</span>
+               <span style="color:var(--tm);font-size:10px;">${ue.tratNombre.length>18?ue.tratNombre.substring(0,18)+'…':ue.tratNombre}</span>
+             </span>`
+          ).join('');
+          return `
+        <div class="card" style="margin-bottom:10px;overflow:hidden;">
+          ${semBand}
+          <div style="padding:10px 16px;display:flex;align-items:center;gap:10px;">
+            <div style="flex:1;">
+              <div style="display:flex;align-items:center;gap:8px;margin-bottom:3px;">
+                <span style="background:var(--skyl);color:var(--sky);border-radius:20px;padding:2px 10px;font-size:11px;font-weight:700;">${h.bucket.modo} ${h.bucket.valor}</span>
+                <span style="font-weight:600;font-size:13px;">${h.bucket.vars.map(v=>v.nombre).join(' · ')}</span>
+              </div>
+              <div style="font-size:11px;color:var(--tl);">${h.bucket.vars.length} var · ${h.bucket.tecnico||'—'}${h.bucket.vars[0]?.recordatorio?' · '+h.bucket.vars[0].recordatorio:''}</div>
+            </div>
+            <div style="text-align:right;flex-shrink:0;">
+              <div style="font-size:13px;font-weight:700;color:var(--earth);">${h.doneUEs>0?h.doneUEs+'/'+h.totalUEs+' UEs':'Sin iniciar'}</div>
+            </div>
+            <button class="btn bp bs" onclick="irEvalGrilla('${proto.id}','${h.bKey}')">📋 Evaluar →</button>
+          </div>
+          ${h.doneUEs > 0 ? `<div style="padding:0 16px 4px;"><div class="pb" style="height:5px;"><div class="pbf w" style="width:${pctH}%;"></div></div></div>` : ''}
+          <div style="padding:4px 16px 10px;display:flex;flex-wrap:wrap;gap:0;">
+            <span style="font-size:10px;color:var(--tl);width:100%;margin-bottom:3px;font-weight:600;">Pendientes (${h.pendientes.length} UEs):</span>
+            ${rowsPend}
+          </div>
+        </div>`; }).join('')}
 
     <!-- ═══════════════ BITÁCORA DE APLICACIONES ═══════════════ -->
     <div class="sh" style="margin-top:24px;">
       <div>
         <div class="sh-t" style="font-size:16px;">📓 Bitácora de aplicaciones</div>
-        <div class="sh-d">Registros del técnico — qué se aplicó, cuándo, dosis, caudal y condiciones</div>
+        <div class="sh-d">Qué se aplicó, cuándo, dosis y condiciones</div>
       </div>
       <button class="btn bp" onclick="openBitacoraForm('${proto.id}')">➕ Registrar aplicación</button>
     </div>
@@ -3108,27 +3432,59 @@ function renderNivel3(proto, container) {
 
   // Decide si la variable es categórica (select) o numérica
   function isCategoric(v) {
+    return v.tipo === 'Escala cualitativa' || v.tipo === 'Sí/No';
+  }
+
+  function getVarOpciones(v) {
+    // Prioridad: array v.escala → parsear v.unidad con guion → fallback legacy por nombre
+    if (v.tipo === 'Sí/No') return ['Sí','No'];
+    if (v.escala?.length) return v.escala;
+    if (v.unidad && v.unidad.includes('-')) return v.unidad.split('-').map(s=>s.trim()).filter(Boolean);
+    // legacy fallback por nombre (variables que existían antes del campo escala)
     const n = v.nombre.toLowerCase();
-    return n.includes('adventicias') || n.includes('fitotox') || (n.includes('fenol') && n.includes('estado')) || n.includes('calidad') || n.includes('tipo cobert');
+    if (n.includes('adventicias'))              return ['Pobre','Medio','Abundante'];
+    if (n.includes('fitotox'))                  return ['Ninguna','Leve','Media','Severo'];
+    if (n.includes('fenol') && n.includes('estado')) return ['VE','V1','V2','V3','V4','V5','R1','R3','R5','R7','R8'];
+    return ['Mala','Media','Buena'];
+  }
+
+  function isEmergenciaVar(v) {
+    // Tipo explícito (nuevo) tiene prioridad; fallback por nombre para protocolos anteriores
+    if (v.tipo === 'Emergencia (%)') return true;
+    if (v.tipo && v.tipo !== 'Número' && v.tipo !== 'Porcentaje') return false; // otro tipo explícito
+    const n = v.nombre.toLowerCase();
+    return n.includes('emergencia') || n.startsWith('emerg');
+  }
+
+  function isRendimientoVar(v) {
+    // Tipo explícito (nuevo) tiene prioridad; fallback por nombre para protocolos anteriores
+    if (v.tipo === 'Rendimiento (kg/ha)') return true;
+    if (v.tipo && v.tipo !== 'Número') return false; // otro tipo explícito
+    const n = v.nombre.toLowerCase();
+    return n === 'rendimiento' || n === 'rend' || n === 'rend.' || n === 'yield';
   }
 
   function makeSampleBlock(v) {
     const nm = v.nombre;
     const vm = savedMuestras[nm] || {};
+
+    // ── VARIABLE CALCULADA: solo muestra resultado, no pide muestras ─────────
+    if (v.formula) {
+      const savedVal = (done && PARC_DATA[evalKey] && PARC_DATA[evalKey][nm] !== undefined) ? PARC_DATA[evalKey][nm] : '';
+      const resId = 'calc-result-' + nm.replace(/[^a-z0-9]/gi,'_');
+      return `<div class="fgrp fgr" style="background:#f0fdf4;border:2px solid var(--gb);border-radius:8px;padding:10px 12px;margin-bottom:8px;" data-var="${nm}">
+        <label class="fl" style="font-weight:700;color:var(--gm);">🔢 ${nm} <span style="font-size:10px;color:var(--tl);font-weight:400;">(${v.unidad}) · calculada automáticamente</span></label>
+        <div style="font-size:11px;color:var(--tl);font-family:monospace;margin-bottom:6px;">= ${v.formula}</div>
+        <div id="${resId}" style="background:#fff;border:2px solid var(--gb);border-radius:6px;padding:10px;text-align:center;font-weight:700;color:${savedVal!==''?'var(--gm)':'var(--tl)'};font-size:20px;">${savedVal!=='' ? savedVal : '—'}</div>
+        <div style="font-size:10px;color:var(--tl);margin-top:4px;">Se actualiza automáticamente al ingresar valores de las otras variables</div>
+      </div>`;
+    }
+
     if (isCategoric(v)) {
       // Categóricas: un solo valor (promedio no aplica)
       const saved = (done && PARC_DATA[evalKey] && PARC_DATA[evalKey][nm] !== undefined) ? PARC_DATA[evalKey][nm] : '';
-      const n2 = nm.toLowerCase();
-      let opts;
-      if (n2.includes('adventicias')) {
-        opts = ['Pobre','Medio','Abundante'].map(o=>`<option ${saved===o||(!saved&&o==='Medio')?'selected':''}>${o}</option>`).join('');
-      } else if (n2.includes('fitotox')) {
-        opts = ['Ninguna','Leve','Media','Severo'].map(o=>`<option ${saved===o||(!saved&&o==='Ninguna')?'selected':''}>${o}</option>`).join('');
-      } else if (n2.includes('fenol') && n2.includes('estado')) {
-        opts = ['VE','V1','V2','V3','V4','V5','R1','R3','R5','R7','R8'].map(s=>`<option ${saved===s?'selected':''}>${s}</option>`).join('');
-      } else {
-        opts = ['Mala','Media','Buena'].map(o=>`<option ${saved===o||(!saved&&o==='Media')?'selected':''}>${o}</option>`).join('');
-      }
+      const opciones = getVarOpciones(v);
+      const opts = opciones.map((o,i) => `<option ${saved===o||(!saved&&i===0)?'selected':''}>${o}</option>`).join('');
       const savedFechaV = (done && PARC_DATA[evalKey] && PARC_DATA[evalKey][nm+'__fecha']) ? PARC_DATA[evalKey][nm+'__fecha'] : '';
       return `<div class="fgrp fgr" style="background:var(--si);border-radius:8px;padding:10px 12px;margin-bottom:8px;" data-var="${nm}">
         <label class="fl" style="font-weight:700;">${nm} <span style="font-size:10px;color:var(--tl);">(${v.unidad}) · observación directa</span></label>
@@ -3142,8 +3498,96 @@ function renderNivel3(proto, container) {
         <select class="fi eval-cat-input" data-var="${nm}">${opts}</select>
       </div>`;
     }
-    // Numéricas: 5 muestras + promedio
-    const ph = nm.toLowerCase().includes('rend')?'3020':nm.toLowerCase().includes('nódul')?'8':nm.toLowerCase().includes('emerg')?'90':nm.toLowerCase().includes('cloro')?'42':nm.toLowerCase().includes('raíz')?'12':nm.toLowerCase().includes('peso')?'180':'0';
+
+    // ── EMERGENCIA (%): UI especial 2 segmentos de 1 metro ────────────────────
+    if (isEmergenciaVar(v)) {
+      const semMetro = proto.semillas_por_metro || 0;
+      const mArr2 = vm.valores || ['',''];
+      const avgE  = vm.promedio !== undefined ? vm.promedio : '';
+      const savedFechaE = (done && PARC_DATA[evalKey] && PARC_DATA[evalKey][nm+'__fecha']) ? PARC_DATA[evalKey][nm+'__fecha'] : '';
+      const semInfoHtml = semMetro > 0
+        ? `<span style="font-size:11px;background:var(--gl);color:var(--gm);border-radius:12px;padding:2px 8px;font-weight:700;">🌱 ${semMetro} sem/m</span>`
+        : `<span style="font-size:11px;background:#fff3e0;color:#e65100;border-radius:12px;padding:2px 8px;">⚠ Semillas/m no definido en protocolo</span>`;
+      return `<div class="fgrp fgr" style="background:#e8f5e9;border:1px solid #a5d6a7;border-radius:8px;padding:12px 14px;margin-bottom:8px;" data-var="${nm}">
+        <label class="fl" style="font-weight:700;color:#1b5e20;">🌱 ${nm} <span style="font-size:10px;color:var(--tl);font-weight:400;">(${v.unidad}) · 2 segmentos × 1 metro por unidad experimental</span></label>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px;">
+          <input class="fi eval-var-fecha" type="date" data-var="${nm}" value="${savedFechaE||new Date().toISOString().slice(0,10)}" style="flex:0 0 auto;width:160px;" title="Fecha de evaluación para ${nm}">
+          ${semInfoHtml}
+          <label class="btn bo bs" style="cursor:pointer;font-size:11px;padding:4px 10px;" title="Fotos para ${nm}">📷 Foto
+            <input type="file" accept="image/*" capture="environment" multiple style="display:none;" onchange="agregarFotosVar('${evalKey}','${nm.replace(/'/g,"\\'") }',this)">
+          </label>
+          <div id="eval-fotos-var-${nm.replace(/[^a-z0-9]/gi,'_')}" style="display:flex;gap:4px;flex-wrap:wrap;"></div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;align-items:end;margin-top:4px;">
+          <div>
+            <div style="text-align:center;font-size:11px;color:#1b5e20;font-weight:700;margin-bottom:4px;">Segmento 1 (plantas)</div>
+            <input class="fi eval-muestra-input emerg-seg" type="number" min="0" placeholder="ej. 11" value="${mArr2[0]}" data-var="${nm}" data-idx="0"
+              style="text-align:center;border:2px solid #a5d6a7;" oninput="recalcEmergencia('${nm}',${semMetro})">
+          </div>
+          <div>
+            <div style="text-align:center;font-size:11px;color:#1b5e20;font-weight:700;margin-bottom:4px;">Segmento 2 (plantas)</div>
+            <input class="fi eval-muestra-input emerg-seg" type="number" min="0" placeholder="ej. 12" value="${mArr2[1]}" data-var="${nm}" data-idx="1"
+              style="text-align:center;border:2px solid #a5d6a7;" oninput="recalcEmergencia('${nm}',${semMetro})">
+          </div>
+          <div>
+            <div style="text-align:center;font-size:11px;color:var(--gm);font-weight:700;margin-bottom:4px;">% Emergencia</div>
+            <div id="avg-${nm.replace(/[^a-z0-9]/gi,'_')}" style="background:#fff;border:2px solid var(--gb);border-radius:6px;padding:8px;text-align:center;font-weight:700;color:var(--gm);font-size:16px;">${avgE !== '' ? avgE+'%' : '—'}</div>
+            ${semMetro <= 0 ? `<div style="font-size:10px;color:#e65100;text-align:center;margin-top:3px;">Se necesita sem/m para calcular</div>` : ''}
+          </div>
+        </div>
+        ${semMetro > 0 ? `<div style="font-size:11px;color:var(--tl);margin-top:8px;">Fórmula: (Seg1 + Seg2) / 2 / ${semMetro} × 100</div>` : ''}
+      </div>`;
+    }
+
+    // ── RENDIMIENTO: UI especial con corrección de humedad ───────────────────
+    if (isRendimientoVar(v)) {
+      // Leer datos guardados (estructura propia: {pesoBruto, humedad, pesoCorr, rendKgHa})
+      const rdSaved = (done && PARC_DATA[evalKey] && PARC_DATA[evalKey][nm+'__rend']) ? PARC_DATA[evalKey][nm+'__rend'] : {};
+      const rdPeso    = rdSaved.pesoBruto  !== undefined ? rdSaved.pesoBruto  : '';
+      const rdHum     = rdSaved.humedad    !== undefined ? rdSaved.humedad    : '';
+      const rdResult  = rdSaved.rendKgHa   !== undefined ? rdSaved.rendKgHa  : '';
+      const superfUE  = proto.superficieUE || proto.superficie_ue || 0; // m² por UE, si está definida
+      const savedFechaR = (done && PARC_DATA[evalKey] && PARC_DATA[evalKey][nm+'__fecha']) ? PARC_DATA[evalKey][nm+'__fecha'] : '';
+      const rdId = nm.replace(/[^a-z0-9]/gi,'_');
+      return `<div class="fgrp fgr" style="background:#fff8e1;border:2px solid #f9a825;border-radius:8px;padding:12px 14px;margin-bottom:8px;" data-var="${nm}">
+        <label class="fl" style="font-weight:700;color:#e65100;">🌾 ${nm} <span style="font-size:10px;color:var(--tl);font-weight:400;">(${v.unidad}) · con corrección de humedad al 13%</span></label>
+        <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-bottom:10px;">
+          <input class="fi eval-var-fecha" type="date" data-var="${nm}" value="${savedFechaR||new Date().toISOString().slice(0,10)}" style="flex:0 0 auto;width:160px;" title="Fecha de cosecha para ${nm}">
+          <label class="btn bo bs" style="cursor:pointer;font-size:11px;padding:4px 10px;" title="Fotos para ${nm}">📷 Foto
+            <input type="file" accept="image/*" capture="environment" multiple style="display:none;" onchange="agregarFotosVar('${evalKey}','${nm.replace(/'/g,"\\'") }',this)">
+          </label>
+          <div id="eval-fotos-var-${rdId}" style="display:flex;gap:4px;flex-wrap:wrap;"></div>
+        </div>
+        <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:10px;align-items:end;">
+          <div>
+            <div style="font-size:11px;color:#e65100;font-weight:700;margin-bottom:4px;">Peso bruto cosecha (gr)</div>
+            <input class="fi rend-input" id="rend-peso-${rdId}" type="number" min="0" step="0.1" placeholder="ej. 2340"
+              value="${rdPeso}" data-var="${nm}" style="text-align:center;border:2px solid #f9a825;"
+              oninput="recalcRendimiento('${rdId}','${nm}',${superfUE||0})">
+            <div style="font-size:9px;color:var(--tl);margin-top:2px;">Peso total de la parcela</div>
+          </div>
+          <div>
+            <div style="font-size:11px;color:#e65100;font-weight:700;margin-bottom:4px;">Humedad medida (%)</div>
+            <input class="fi rend-input" id="rend-hum-${rdId}" type="number" min="0" max="40" step="0.1" placeholder="ej. 18.5"
+              value="${rdHum}" data-var="${nm}" style="text-align:center;border:2px solid #f9a825;"
+              oninput="recalcRendimiento('${rdId}','${nm}',${superfUE||0})">
+            <div style="font-size:9px;color:var(--tl);margin-top:2px;">Referencia: cosecha a 13%</div>
+          </div>
+          <div>
+            <div style="font-size:11px;color:var(--gm);font-weight:700;margin-bottom:4px;">Rendimiento (kg/ha)</div>
+            <div id="rend-result-${rdId}" style="background:#fff;border:2px solid #f9a825;border-radius:6px;padding:8px;text-align:center;font-weight:700;color:${rdResult!==''?'#e65100':'var(--tl)'};font-size:16px;">
+              ${rdResult!=='' ? Number(rdResult).toLocaleString('es-BO',{maximumFractionDigits:0}) : '—'}
+            </div>
+            <div style="font-size:9px;color:var(--tl);margin-top:2px;text-align:center;">${superfUE>0?'UE: '+superfUE+' m²':'Definí superficie UE en protocolo'}</div>
+          </div>
+        </div>
+        <div style="font-size:10px;color:var(--tl);margin-top:8px;">Fórmula: Peso_corr = Peso × (100 − Hum%) / 87 &nbsp;→&nbsp; kg/ha = Peso_corr / Superf_UE × 10,000</div>
+        ${superfUE<=0?`<div style="font-size:11px;color:#e65100;background:#fff3e0;border-radius:6px;padding:6px 10px;margin-top:6px;">⚠ Definí la superficie de la unidad experimental en el protocolo (m²) para calcular kg/ha automáticamente.</div>`:''}
+      </div>`;
+    }
+
+    // Numéricas genéricas: 5 muestras + promedio
+    const ph = nm.toLowerCase().includes('rend')?'3020':nm.toLowerCase().includes('nódul')?'8':nm.toLowerCase().includes('cloro')?'42':nm.toLowerCase().includes('raíz')?'12':nm.toLowerCase().includes('peso')?'180':'0';
     const mArr = vm.valores || ['','','','',''];
     const avg  = vm.promedio !== undefined ? vm.promedio : '';
     const savedFechaN = (done && PARC_DATA[evalKey] && PARC_DATA[evalKey][nm+'__fecha']) ? PARC_DATA[evalKey][nm+'__fecha'] : '';
@@ -3177,9 +3621,98 @@ function renderNivel3(proto, container) {
     if (!vals.length) { avgEl.textContent = '—'; return; }
     const prom = (vals.reduce((a,b)=>a+b,0)/vals.length).toFixed(2);
     avgEl.textContent = prom;
+    recalcFormulas(); // actualizar variables calculadas
   }
+
+  function recalcEmergencia(varNom, semMetro) {
+    const inputs = document.querySelectorAll(`.eval-muestra-input[data-var="${varNom}"]`);
+    const avgEl = document.getElementById('avg-'+varNom.replace(/[^a-z0-9]/gi,'_'));
+    if (!avgEl) return;
+    const vals = [...inputs].map(i=>parseFloat(i.value)).filter(v=>!isNaN(v));
+    if (!vals.length || semMetro <= 0) { avgEl.textContent = '—'; return; }
+    const promPlants = vals.reduce((a,b)=>a+b,0)/vals.length;
+    const pct = (promPlants / semMetro * 100).toFixed(1);
+    avgEl.textContent = pct + '%';
+    recalcFormulas();
+  }
+
+  // ── Rendimiento: corrección de humedad al 13% ──────────────────────────────
+  function recalcRendimiento(rdId, varNom, superfUE) {
+    const pesoEl   = document.getElementById('rend-peso-'+rdId);
+    const humEl    = document.getElementById('rend-hum-'+rdId);
+    const resEl    = document.getElementById('rend-result-'+rdId);
+    if (!resEl) return;
+    const peso = parseFloat(pesoEl?.value);
+    const hum  = parseFloat(humEl?.value);
+    if (isNaN(peso) || isNaN(hum)) { resEl.textContent = '—'; resEl.style.color='var(--tl)'; return; }
+    if (hum >= 100) { resEl.textContent = '— (hum. inválida)'; resEl.style.color='var(--red)'; return; }
+    // Corrección al 13% de humedad base
+    const pesoCorr = peso * (100 - hum) / 87;
+    // kg/ha: si hay superficie UE definida en m², convertir
+    if (superfUE > 0) {
+      const kgHa = pesoCorr / superfUE * 10000;
+      resEl.textContent = kgHa.toLocaleString('es-BO', {maximumFractionDigits:0});
+      resEl.style.color = '#e65100';
+      resEl.style.fontWeight = '700';
+    } else {
+      // Sin superficie UE, mostrar solo el peso corregido en gr
+      resEl.textContent = pesoCorr.toFixed(0) + ' gr corr.';
+      resEl.style.color = '#e65100';
+    }
+  }
+  window.recalcRendimiento = recalcRendimiento;
+
+  // ── Variables calculadas: evalúa fórmulas en tiempo real ─────────────────
+  function recalcFormulas() {
+    // Recolectar los promedios actuales de todas las variables del bucket
+    const promedios = {};
+    bucket.vars.forEach(v => {
+      if (v.formula) return; // calculadas no entran como insumo (evitar circulares)
+      const avgEl = document.getElementById('avg-'+v.nombre.replace(/[^a-z0-9]/gi,'_'));
+      if (!avgEl) return;
+      const txt = avgEl.textContent.replace('%','').trim();
+      const num = parseFloat(txt);
+      if (!isNaN(num)) promedios[v.nombre] = num;
+    });
+    // Para cada variable con fórmula, evaluar y mostrar
+    bucket.vars.filter(v => v.formula).forEach(v => {
+      const resEl = document.getElementById('calc-result-'+v.nombre.replace(/[^a-z0-9]/gi,'_'));
+      if (!resEl) return;
+      try {
+        // Reemplazar nombres de variables en la fórmula por sus valores
+        let expr = v.formula;
+        // Reemplazar de mayor a menor longitud para evitar sustituciones parciales
+        const nombres = Object.keys(promedios).sort((a,b)=>b.length-a.length);
+        nombres.forEach(nm => {
+          // Escapar caracteres especiales en el nombre para usarlo en regex
+          const escaped = nm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+          expr = expr.replace(new RegExp(escaped, 'g'), promedios[nm]);
+        });
+        // Solo evaluar si todos los términos están resueltos (sin letras sin resolver)
+        if (/[a-zA-Z]/.test(expr)) {
+          resEl.textContent = '— (faltan valores)';
+          resEl.style.color = 'var(--tl)';
+          return;
+        }
+        // Permitir ×/÷ además de */
+        expr = expr.replace(/×/g,'*').replace(/÷/g,'/');
+        // eslint-disable-next-line no-new-func
+        const result = Function('"use strict"; return (' + expr + ')')();
+        if (!isFinite(result)) { resEl.textContent = '— (div/0)'; resEl.style.color='var(--red)'; return; }
+        resEl.textContent = parseFloat(result.toFixed(4)).toString();
+        resEl.style.color = 'var(--gm)';
+        resEl.style.fontWeight = '700';
+      } catch(e) {
+        resEl.textContent = '— (error en fórmula)';
+        resEl.style.color = 'var(--red)';
+      }
+    });
+  }
+
   // expose globally so inline oninput works
-  window.recalcPromedio = recalcPromedio;
+  window.recalcPromedio   = recalcPromedio;
+  window.recalcEmergencia = recalcEmergencia;
+  window.recalcFormulas   = recalcFormulas;
 
   // Fotos: miniaturas de las guardadas
   const fotosHtml = savedFotos.length
@@ -3244,7 +3777,6 @@ function renderNivel3(proto, container) {
             <span style="background:var(--skyl);color:var(--sky);border-radius:20px;padding:2px 9px;font-size:11px;font-weight:700;">⏱ ${bucket.modo} ${bucket.valor}</span>
           </div>
           <div class="fg" style="margin-bottom:14px;">
-            <div class="fgrp"><label class="fl">Fecha de evaluación <span class="req">*</span></label><input class="fi" id="eval-fecha" type="date" value="${new Date().toISOString().slice(0,10)}"></div>
             <div class="fgrp"><label class="fl">Técnico responsable</label>
               <select class="fi" id="eval-tecnico">
                 ${getTecnicos().map(u=>`<option value="${u.id}">${u.nombre}</option>`).join('') || '<option value="">— Sin técnicos registrados —</option>'}
@@ -3312,7 +3844,7 @@ function saveEvalData(evalKey, code, parcKey, varDDS, protoId) {
 
   // ── Recolectar datos del formulario ───────────────────────────────────────
   const evalData = PARC_DATA[evalKey] || {};
-  evalData.fecha   = document.getElementById('eval-fecha')?.value || '';
+  evalData.fecha   = new Date().toISOString().slice(0,10); // fecha del guardado; cada variable tiene su propia fecha
   evalData.tecnico = document.getElementById('eval-tecnico')?.value || '';
   evalData.obs     = document.getElementById('eval-obs')?.value || '';
   evalData.muestras = evalData.muestras || {};
@@ -3330,11 +3862,57 @@ function saveEvalData(evalKey, code, parcKey, varDDS, protoId) {
       evalData[nm] = catEl.value;
       return;
     }
-    // Numérica: 5 muestras
+    // Variable calculada: leer del display readonly
+    if (v.formula) {
+      const resEl = document.getElementById('calc-result-' + nm.replace(/[^a-z0-9]/gi,'_'));
+      if (resEl) {
+        const txt = resEl.textContent.trim();
+        const num = parseFloat(txt);
+        if (!isNaN(num)) {
+          evalData[nm] = num;
+          evalData.muestras[nm] = { valores: [], promedio: num };
+        }
+      }
+      return;
+    }
+    // Variable rendimiento: guardar peso bruto, humedad y resultado kg/ha
+    if (isRendimientoVar(v)) {
+      const rdId2 = nm.replace(/[^a-z0-9]/gi,'_');
+      const pesoEl2 = document.getElementById('rend-peso-'+rdId2);
+      const humEl2  = document.getElementById('rend-hum-'+rdId2);
+      const pesoBruto = pesoEl2 ? parseFloat(pesoEl2.value) : NaN;
+      const humedad   = humEl2  ? parseFloat(humEl2.value)  : NaN;
+      if (!isNaN(pesoBruto) && !isNaN(humedad)) {
+        const proto2r  = PROTOS.find(p=>p.id===protoId)||{};
+        const superfUE2 = proto2r.superficieUE || proto2r.superficie_ue || 0;
+        const pesoCorr2 = pesoBruto * (100 - humedad) / 87;
+        const kgHa2 = superfUE2 > 0 ? Math.round(pesoCorr2 / superfUE2 * 10000) : null;
+        evalData[nm+'__rend'] = { pesoBruto, humedad, rendKgHa: kgHa2 };
+        if (kgHa2 !== null) {
+          evalData[nm] = kgHa2;
+          evalData.muestras[nm] = { valores: [], promedio: kgHa2 };
+        }
+      }
+      return;
+    }
+    // Numérica: inputs (2 para Emergencia, 5 para el resto)
     const inputs = document.querySelectorAll(`.eval-muestra-input[data-var="${nm}"]`);
     if (inputs.length) {
       const vals = [...inputs].map(i=>parseFloat(i.value)).filter(x=>!isNaN(x));
-      const prom = vals.length ? parseFloat((vals.reduce((a,b)=>a+b,0)/vals.length).toFixed(2)) : null;
+      let prom = null;
+      // Emergencia (%): calcular % usando semillas_por_metro del protocolo
+      const proto2 = PROTOS.find(p=>p.id===protoId);
+      const isEmerg = nm.toLowerCase().includes('emergencia') || nm.toLowerCase().includes('emergen');
+      if (isEmerg && vals.length) {
+        const semMetro = proto2?.semillas_por_metro || 0;
+        if (semMetro > 0) {
+          prom = parseFloat((vals.reduce((a,b)=>a+b,0)/vals.length / semMetro * 100).toFixed(1));
+        } else {
+          prom = parseFloat((vals.reduce((a,b)=>a+b,0)/vals.length).toFixed(2));
+        }
+      } else if (vals.length) {
+        prom = parseFloat((vals.reduce((a,b)=>a+b,0)/vals.length).toFixed(2));
+      }
       evalData.muestras[nm] = { valores: [...inputs].map(i=>i.value), promedio: prom };
       evalData[nm] = prom; // el promedio es el valor "oficial"
       if (nm === 'Rendimiento' && prom) rendVal = prom;
@@ -3349,13 +3927,8 @@ function saveEvalData(evalKey, code, parcKey, varDDS, protoId) {
   // Guardar rendimiento en parcKey para el croquis
   if (rendVal) PARC_DATA[parcKey].rend = rendVal;
 
-  // Actualizar parcDone del protocolo
-  const p = PROTOS.find(x => x.id === protoId);
-  if (p) {
-    const doneKeys = new Set(Object.keys(EVAL_STATE).filter(k=>EVAL_STATE[k]));
-    p.parcDone = Math.min(doneKeys.size, p.parcTotal);
-    p.pct = Math.round(p.parcDone / p.parcTotal * 100);
-  }
+  // Recalcular métricas de todos los protocolos desde EVAL_STATE_PROG
+  recalcProtoStats();
   guardarDatos();
   toast(`✓ Evaluación ${varDDS?.split('_').join(' ')} de ${code} guardada`);
   setTimeout(() => {
@@ -3580,7 +4153,7 @@ function renderParcelasPage() {
   const bloquesHtml = bloques.map(b => {
     const cells = b.o.map(ti => {
       const key = b.n+'-'+ti;
-      const done = !!EVAL_STATE[proto.id+'-'+key] || !!EVAL_STATE[key];
+      const done = Object.keys(EVAL_STATE_PROG).some(k => k.startsWith(proto.id+'-'+key+'-') && EVAL_STATE_PROG[k]);
       const code = 'P-'+String(idx++).padStart(3,'0');
       const trat = proto.trats[ti] || {};
       return `<div class="pm${done?' done':''}"
@@ -3609,7 +4182,7 @@ function renderParcelasPage() {
   bloques.forEach(b => {
     b.o.forEach(ti => {
       const key = b.n+'-'+ti;
-      const done = !!EVAL_STATE[proto.id+'-'+key] || !!EVAL_STATE[key];
+      const done = Object.keys(EVAL_STATE_PROG).some(k => k.startsWith(proto.id+'-'+key+'-') && EVAL_STATE_PROG[k]);
       const d = PARC_DATA[proto.id+'-'+key] || PARC_DATA[key] || {};
       const code = 'P-'+String(idx++).padStart(3,'0');
       const trat = proto.trats[ti] || {};
@@ -3711,21 +4284,44 @@ function resetBloques(protoId) {
 }
 
 function parcClick(protoId, code, bloque, ti, done) {
-  // Open detail panel
   const p = PROTOS.find(x=>x.id===protoId);
   const key = bloque+'-'+ti;
-  const d = PARC_DATA[protoId+'-'+key] || PARC_DATA[key] || {};
   const trat = p ? (p.trats[ti]||{}) : {};
-  const fills = ['#1b5e20','#1565c0','#e65100','#6a1b9a','#00695c','#546e7a','#f57f17','#c62828'];
   document.getElementById('dp-code').textContent = code;
   document.getElementById('dp-name').textContent = trat.nombre || '—';
-  document.getElementById('dp-sub').textContent = `Bloque ${bloque} · ${p?p.cultivo:''} · ${trat.label||''}`;
+  document.getElementById('dp-sub').textContent = `Bloque ${bloque} · ${p?p.cultivo:''} · ${trat.label||'T'+(ti+1)}`;
   const body = document.getElementById('dp-body');
-  if (done && d && Object.keys(d).length) {
-    const varRows = Object.entries(d).filter(([k])=>k!=='code'&&k!=='bloque'&&k!=='ti').map(([k,v])=>
-      `<div class="vb"><div class="vb-l">${k}</div><div class="vb-v">${v}</div></div>`).join('');
+
+  // Detectar qué buckets están evaluados para esta UE (desde EVAL_STATE_PROG real)
+  const evalsDone = p ? Object.keys(EVAL_STATE_PROG)
+    .filter(k => k.startsWith(protoId+'-'+key+'-') && EVAL_STATE_PROG[k]) : [];
+
+  if (evalsDone.length > 0 && p) {
+    const buckets = getDDSBuckets(p);
+    let seccionesHtml = '';
+    Object.entries(buckets).forEach(([bKey, bucket]) => {
+      const evalKey = protoId+'-'+key+'-'+bKey;
+      if (!EVAL_STATE_PROG[evalKey]) return;
+      const datos = PARC_DATA[evalKey] || {};
+      const varRows = (bucket.vars||[]).map(v => {
+        const nm = v.nombre;
+        const isEmerg = nm.toLowerCase().includes('emergencia') || nm.toLowerCase().includes('emergen');
+        let val = datos[nm] !== undefined && datos[nm] !== null ? datos[nm] : '—';
+        if (isEmerg && val !== '—') val = val + '%';
+        const unidadHtml = (v.unidad && val !== '—') ? `<span style="font-size:10px;color:var(--tl);"> ${v.unidad}</span>` : '';
+        return `<div class="vb"><div class="vb-l">${nm}</div><div class="vb-v">${val}${unidadHtml}</div></div>`;
+      }).join('');
+      seccionesHtml += `
+        <div style="margin-bottom:8px;">
+          <div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.8px;color:var(--tm);margin-bottom:4px;">${bucket.modo} ${bucket.valor} DDS · ${datos.fecha||'—'}</div>
+          <div class="vbox">${varRows||'<div style="color:var(--tl);font-size:12px;">Sin datos.</div>'}</div>
+        </div>`;
+    });
     body.innerHTML = `
-      <div class="dp-sec"><div class="dp-sec-t">Variables registradas</div><div class="vbox">${varRows||'<div style="color:var(--tl);font-size:12px;">Sin datos cargados aún.</div>'}</div></div>
+      <div class="dp-sec">
+        <div class="dp-sec-t">✓ ${evalsDone.length} momento${evalsDone.length>1?'s':''} evaluado${evalsDone.length>1?'s':''}</div>
+        ${seccionesHtml}
+      </div>
       <div class="dp-sec"><div class="dp-sec-t">Acciones</div>
         <button class="btn bp" style="width:100%;" onclick="irEvalFormulario('${protoId}',Object.keys(getDDSBuckets(selectedProto))[0],'${code}','${bloque}',${ti});closeDP()">✏️ Editar evaluación</button>
       </div>`;
@@ -3950,14 +4546,64 @@ function deleteCat(idx) {
   toast(`Categoría "${cat}" eliminada`);
 }
 
+// ── Tipo de variable: mostrar/ocultar secciones del modal ────────────────────
+function onVeTipoChange(val) {
+  const esCualitativa = val === 'Escala cualitativa';
+  const esEspecial    = val === 'Emergencia (%)' || val === 'Rendimiento (kg/ha)';
+  document.getElementById('ve-unidad-grp').style.display  = (esCualitativa || esEspecial) ? 'none' : '';
+  document.getElementById('ve-escala-grp').style.display  = esCualitativa ? '' : 'none';
+  const infoEl = document.getElementById('ve-tipo-info');
+  if (infoEl) {
+    if (val === 'Emergencia (%)') {
+      infoEl.style.display = '';
+      infoEl.innerHTML = '🌱 <b>Emergencia</b>: La app pedirá 2 conteos de plantas en segmentos de 1 metro. Calculará % automáticamente usando las semillas/metro definidas en el protocolo. La unidad queda fijada en <b>%</b>.';
+    } else if (val === 'Rendimiento (kg/ha)') {
+      infoEl.style.display = '';
+      infoEl.innerHTML = '🌾 <b>Rendimiento</b>: La app pedirá peso bruto (gr) y humedad medida (%). Calculará kg/ha corregidos al 13% usando la superficie de la UE definida en el protocolo. La unidad queda fijada en <b>kg/ha</b>.';
+    } else {
+      infoEl.style.display = 'none';
+      infoEl.innerHTML = '';
+    }
+  }
+}
+
+function addEscalaOpt(val='') {
+  const wrap = document.getElementById('ve-escala-wrap');
+  if (!wrap) return;
+  const row = document.createElement('div');
+  row.style.cssText = 'display:flex;gap:6px;align-items:center;';
+  row.innerHTML = `<input class="fi ve-escala-opt" type="text" placeholder="ej. Pobre" value="${val}" style="margin:0;flex:1;">
+    <button type="button" onclick="this.parentElement.remove()" style="background:none;border:none;cursor:pointer;color:var(--red);font-size:16px;padding:4px 6px;line-height:1;" title="Eliminar">✕</button>`;
+  wrap.appendChild(row);
+  row.querySelector('input').focus();
+}
+
+function getEscalaOpts() {
+  return Array.from(document.querySelectorAll('#ve-escala-wrap .ve-escala-opt'))
+    .map(i => i.value.trim()).filter(Boolean);
+}
+
 function editVar(id) {
   const v = ALL_VARS.find(x => x.id === id);
   if (!v) return;
   editingVarId = id;
   document.getElementById('mo-var-edit-title').textContent = 'Editar variable — ' + v.nombre;
   document.getElementById('ve-nombre').value = v.nombre;
-  document.getElementById('ve-unidad').value = v.unidad;
   document.getElementById('ve-tipo').value = v.tipo;
+  onVeTipoChange(v.tipo);
+
+  if (v.tipo === 'Escala cualitativa') {
+    const wrap = document.getElementById('ve-escala-wrap');
+    if (wrap) {
+      wrap.innerHTML = '';
+      // Cargar escala guardada o parsear del campo unidad legacy (ej. "Pobre-Medio-Abundante")
+      const opts = v.escala?.length ? v.escala : (v.unidad||'').split('-').map(s=>s.trim()).filter(Boolean);
+      opts.forEach(o => addEscalaOpt(o));
+      if (!opts.length) addEscalaOpt(); // al menos un campo vacío
+    }
+  } else {
+    document.getElementById('ve-unidad').value = v.unidad || '';
+  }
 
   // Poblar selector de categorías con las actuales
   const catSel = document.getElementById('ve-cat');
@@ -3971,11 +4617,26 @@ function editVar(id) {
 function saveVarEdit() {
   const v = ALL_VARS.find(x => x.id === editingVarId);
   if (!v) return;
+  const tipo = document.getElementById('ve-tipo').value;
   v.nombre = document.getElementById('ve-nombre').value;
-  v.unidad = document.getElementById('ve-unidad').value;
-  v.tipo = document.getElementById('ve-tipo').value;
-  v.cat = document.getElementById('ve-cat').value;
-  v.inst = document.getElementById('ve-inst').value;
+  v.tipo   = tipo;
+  if (tipo === 'Escala cualitativa') {
+    const opts = getEscalaOpts();
+    if (!opts.length) { toast('⚠ Agregá al menos una opción a la escala'); return; }
+    v.escala = opts;
+    v.unidad = opts.join('-'); // compatibilidad legible
+  } else if (tipo === 'Emergencia (%)') {
+    v.unidad = '%';
+    v.escala = [];
+  } else if (tipo === 'Rendimiento (kg/ha)') {
+    v.unidad = 'kg/ha';
+    v.escala = [];
+  } else {
+    v.unidad = document.getElementById('ve-unidad').value;
+    v.escala = [];
+  }
+  v.cat    = document.getElementById('ve-cat').value;
+  v.inst   = document.getElementById('ve-inst').value;
   v.activa = document.querySelector('[name="ve-activa"]:checked').value === 'si';
   closeMo('mo-var-edit');
   renderVarsList();
@@ -4852,12 +5513,12 @@ function renderCatList() {
     return;
   }
   el.innerHTML = `<div class="card"><table>
-    <thead><tr><th>Nombre comercial</th><th>Ingrediente activo</th><th>Concentración</th><th>Unidad</th><th>Costo (Bs)</th><th>Tipo</th><th>Fabricante</th><th>Comercializador BO</th><th></th></tr></thead>
+    <thead><tr><th>Nombre comercial</th><th>Ingrediente activo (concentración)</th><th style="display:none;"></th><th>Unidad</th><th>Costo (Bs)</th><th>Tipo</th><th>Fabricante</th><th>Comercializador BO</th><th></th></tr></thead>
     <tbody>${CATALOGO.map(p=>`
       <tr>
         <td><strong>${p.nombre}</strong></td>
-        <td style="font-size:12px;">${p.ia}</td>
-        <td style="font-size:12px;">${p.conc||'—'}</td>
+        <td style="font-size:12px;">${(p.ingredientes?.length ? p.ingredientes : [{ia:p.ia,conc:p.conc}]).map(x=>`<div>${x.ia}${x.conc?` <span style="color:var(--tl)">(${x.conc})</span>`:''}</div>`).join('')}</td>
+        <td style="display:none;"></td>
         <td>${p.unidad}</td>
         <td><strong>${p.costo} Bs/${p.unidad==='kg'?'kg':'L'}</strong></td>
         <td>${tipoBadge(p.tipo)}</td>
@@ -4871,15 +5532,38 @@ function renderCatList() {
     </tbody></table></div>`;
 }
 
+function addIngRow(ia='', conc='') {
+  const wrap = document.getElementById('mp-ias-wrap');
+  if (!wrap) return;
+  const row = document.createElement('div');
+  row.style.cssText = 'display:grid;grid-template-columns:1fr 1fr auto;gap:6px;align-items:center;';
+  row.innerHTML = `
+    <input class="fi" type="text" placeholder="ej. Trichoderma harzianum" value="${ia}" style="margin:0;">
+    <input class="fi" type="text" placeholder="ej. 1×10⁸ UFC/g" value="${conc}" style="margin:0;">
+    <button type="button" onclick="this.parentElement.remove()" style="background:none;border:none;cursor:pointer;color:var(--red);font-size:16px;padding:4px 6px;line-height:1;" title="Eliminar">✕</button>`;
+  wrap.appendChild(row);
+}
+
+function getIngredientes() {
+  const rows = document.querySelectorAll('#mp-ias-wrap > div');
+  return Array.from(rows).map(r => {
+    const inputs = r.querySelectorAll('input');
+    return { ia: inputs[0]?.value?.trim()||'', conc: inputs[1]?.value?.trim()||'' };
+  }).filter(x => x.ia);
+}
+
 function saveProd() {
   const nombre = document.getElementById('mp-nombre')?.value?.trim();
-  const ia     = document.getElementById('mp-ia')?.value?.trim();
-  if (!nombre || !ia) { toast('⚠ Nombre e ingrediente activo son obligatorios'); return; }
+  const ings = getIngredientes();
+  if (!nombre || !ings.length) { toast('⚠ Nombre y al menos un ingrediente activo son obligatorios'); return; }
+  // backward compat: ia/conc = primer ingrediente
   const editId = document.getElementById('mp-id')?.value;
   const prod = {
     id: editId || 'c'+Date.now(),
-    nombre, ia,
-    conc:           document.getElementById('mp-conc')?.value||'',
+    nombre,
+    ia: ings[0].ia,
+    conc: ings[0].conc,
+    ingredientes: ings,
     tipo:           document.getElementById('mp-tipo')?.value||'bio',
     unidad:         document.getElementById('mp-unidad')?.value||'kg',
     empresa:        document.getElementById('mp-empresa')?.value?.trim()||'',
@@ -4905,13 +5589,18 @@ function editProd(id) {
   // Fill fields after modal is open
   setTimeout(() => {
     document.getElementById('mp-nombre').value = p.nombre;
-    document.getElementById('mp-ia').value = p.ia;
-    document.getElementById('mp-conc').value = p.conc||'';
     document.getElementById('mp-tipo').value = p.tipo;
     document.getElementById('mp-unidad').value = p.unidad;
     document.getElementById('mp-empresa').value = p.empresa||'';
     document.getElementById('mp-comercializador').value = p.comercializador||'';
     document.getElementById('mo-prod-title').textContent = 'Editar producto';
+    // cargar ingredientes
+    const wrap = document.getElementById('mp-ias-wrap');
+    if (wrap) {
+      wrap.innerHTML = '';
+      const ings = p.ingredientes?.length ? p.ingredientes : [{ia: p.ia||'', conc: p.conc||''}];
+      ings.forEach(x => addIngRow(x.ia, x.conc));
+    }
   }, 0);
 }
 
@@ -4968,11 +5657,12 @@ function openProdModal(editId) {
   document.getElementById('mp-id').value = editId || '';
   if (!editId) {
     document.getElementById('mp-nombre').value = '';
-    document.getElementById('mp-ia').value = '';
-    document.getElementById('mp-conc').value = '';
     document.getElementById('mp-empresa').value = '';
     document.getElementById('mp-comercializador').value = '';
     document.getElementById('mo-prod-title').textContent = 'Nuevo producto al catálogo';
+    // inicializar con una fila de ingrediente vacía
+    const wrap = document.getElementById('mp-ias-wrap');
+    if (wrap) { wrap.innerHTML = ''; addIngRow(); }
   }
   openMo('mo-prod');
 }
@@ -5618,15 +6308,24 @@ function addFenStage() {
   const nombre = prompt('Nombre de la etapa fenológica (ej. V4, R1, R8):');
   if (!nombre || !nombre.trim()) return;
   const desc = prompt('Descripción de la etapa (opcional):', '') || '';
-  fenStages.push({ codigo: nombre.trim(), desc });
+  const dds  = parseInt(prompt('DDS estimado para esta etapa (días desde siembra, ej. 40):', '') || '0') || 0;
+  fenStages.push({ codigo: nombre.trim(), desc, dds });
   renderFenStages();
 }
+
+// DDS de referencia por cultivo para etapas predefinidas
+const FEN_DDS_DEFAULTS = {
+  'Soya':  { VE:7, V1:15, V2:20, V3:28, V4:33, V5:38, V6:43, R1:47, R2:52, R3:60, R4:68, R5:78, R6:88, R7:100, R8:110, Cosecha:120 },
+  'Maíz':  { VE:8, V1:14, V2:20, V3:26, V4:32, V5:38, V6:44, V8:54, V10:64, VT:72, R1:77, R2:84, R3:91, R4:98, R5:106, R6:114, Cosecha:125 },
+  'Soja':  { VE:7, V1:15, V2:20, V3:28, V4:33, V5:38, V6:43, R1:47, R2:52, R3:60, R4:68, R5:78, R6:88, R7:100, R8:110, Cosecha:120 },
+};
 
 function loadFenDefaults() {
   const cultivo = document.getElementById('mc-cultivo')?.value?.trim();
   const defaults = FEN_DEFAULTS[cultivo];
   if (defaults) {
-    fenStages = defaults.map(c => ({ codigo: c, desc: '' }));
+    const ddsDef = FEN_DDS_DEFAULTS[cultivo] || {};
+    fenStages = defaults.map(c => ({ codigo: c, desc: '', dds: ddsDef[c] || 0 }));
     renderFenStages();
     toast('✓ Etapas de ' + cultivo + ' cargadas');
   } else {
@@ -5642,7 +6341,8 @@ function autoLoadFenDefaults() {
   const cultivo = document.getElementById('mc-cultivo')?.value?.trim();
   const defaults = FEN_DEFAULTS[cultivo];
   if (defaults) {
-    fenStages = defaults.map(c => ({ codigo: c, desc: '' }));
+    const ddsDef = FEN_DDS_DEFAULTS[cultivo] || {};
+    fenStages = defaults.map(c => ({ codigo: c, desc: '', dds: ddsDef[c] || 0 }));
     renderFenStages();
     toast('✓ Etapas de ' + cultivo + ' cargadas automáticamente');
   }
@@ -5653,7 +6353,7 @@ function renderFenStages() {
   if (!el) return;
   if (!fenStages.length) {
     el.innerHTML = `<div style="text-align:center;padding:16px;color:var(--tl);font-size:12px;">
-      Sin etapas definidas. 
+      Sin etapas definidas.
       <button class="btn bo bs" onclick="loadFenDefaults()" style="margin-left:8px;">Cargar etapas predefinidas</button>
     </div>`;
     return;
@@ -5662,11 +6362,29 @@ function renderFenStages() {
     <div style="display:flex;align-items:center;gap:8px;padding:6px 10px;background:var(--gp);border-radius:7px;border:1px solid var(--bd);">
       <span style="background:var(--gm);color:#fff;border-radius:4px;padding:2px 8px;font-size:11px;font-weight:700;min-width:40px;text-align:center;">${s.codigo}</span>
       <span style="flex:1;font-size:12px;color:var(--tm);">${s.desc||'—'}</span>
+      <div style="display:flex;align-items:center;gap:4px;font-size:11px;color:var(--tl);">
+        <span>DDS:</span>
+        <input type="number" min="0" max="400" value="${s.dds||0}"
+          style="width:52px;border:1px solid var(--bd);border-radius:5px;padding:2px 5px;font-size:11px;text-align:center;"
+          oninput="fenStages[${i}].dds=parseInt(this.value)||0"
+          title="Días desde siembra estimados para esta etapa">
+      </div>
       <button class="btn bo" style="padding:2px 7px;font-size:11px;" onclick="fenStages.splice(${i},1);renderFenStages()">✕</button>
     </div>`).join('') + `
-    <div style="margin-top:6px;">
+    <div style="margin-top:6px;display:flex;align-items:center;gap:8px;">
       <button class="btn bo bs" onclick="loadFenDefaults()">↩ Cargar predefinidas</button>
+      <span style="font-size:11px;color:var(--tl);">Los DDS permiten calcular la ventana de evaluación automáticamente</span>
     </div>`;
+}
+
+// Recarga fenStages con DDS al editar un cultivo existente
+function _syncFenStagesDDS() {
+  // Cuando viene de editCultivo, el campo dds puede ya estar guardado
+  // Si no tiene dds, intenta rellenarlo desde FEN_DDS_DEFAULTS
+  const cultivo = (document.getElementById('mc-cultivo')?.value || document.getElementById('mc-cultivo-sel')?.value || '').trim();
+  const ddsDef = FEN_DDS_DEFAULTS[cultivo] || {};
+  fenStages = fenStages.map(s => ({ ...s, dds: s.dds || ddsDef[s.codigo] || 0 }));
+  renderFenStages();
 }
 
 function clearCultivoForm() {
@@ -5694,7 +6412,7 @@ function saveCultivo() {
     if (yaExiste) { toast('⚠ Ya existe "' + cultivo + '" como cultivo base'); return; }
     const obj = { id: 'v'+Date.now(), cultivo, variedad: '',
       empresa: '', ciclo: '', habito: '',
-      fenologia: fenStages.map(s => ({codigo:s.codigo, desc:s.desc||''})) };
+      fenologia: fenStages.map(s => ({codigo:s.codigo, desc:s.desc||'', dds:s.dds||0})) };
     CULTIVOS.push(obj);
     closeMo('mo-cultivo'); renderCultivosList(); guardarDatos();
     toast('✓ Cultivo "' + cultivo + '" registrado');
@@ -5711,7 +6429,7 @@ function saveCultivo() {
       empresa: document.getElementById('mc-empresa')?.value||'',
       ciclo:   document.getElementById('mc-ciclo')?.value||'',
       habito:  document.getElementById('mc-habito')?.value||'',
-      fenologia: fenStages.map(s => ({codigo:s.codigo, desc:s.desc||''})) };
+      fenologia: fenStages.map(s => ({codigo:s.codigo, desc:s.desc||'', dds:s.dds||0})) };
     CULTIVOS.push(obj);
     closeMo('mo-cultivo'); renderCultivosList(); guardarDatos();
     toast('✓ Variedad "' + variedad + '" guardada');
@@ -5728,7 +6446,7 @@ function saveCultivo() {
     empresa: document.getElementById('mc-empresa')?.value||'',
     ciclo:   document.getElementById('mc-ciclo')?.value||'',
     habito:  document.getElementById('mc-habito')?.value||'',
-    fenologia: fenStages.map(s => ({codigo:s.codigo, desc:s.desc||''})) };
+    fenologia: fenStages.map(s => ({codigo:s.codigo, desc:s.desc||'', dds:s.dds||0})) };
   const i = CULTIVOS.findIndex(x => x.id === editId);
   if (i >= 0) CULTIVOS[i] = obj; else CULTIVOS.push(obj);
   closeMo('mo-cultivo'); renderCultivosList(); guardarDatos();
@@ -5738,7 +6456,7 @@ function saveCultivo() {
 function editCultivo(id) {
   const c = CULTIVOS.find(x => x.id === id);
   if (!c) return;
-  fenStages = (c.fenologia||[]).map(s => ({codigo:s.codigo, desc:s.desc||''}));
+  fenStages = (c.fenologia||[]).map(s => ({codigo:s.codigo, desc:s.desc||'', dds:s.dds||0}));
   const esEspecie = !c.variedad;
   document.getElementById('mc-id').value    = c.id;
   document.getElementById('mc-modo').value  = esEspecie ? 'especie' : 'variedad';
@@ -6220,6 +6938,57 @@ function calcCostoHa(trat) {
   return qty * (trat.costoUnit || 0);
 }
 
+// ── Lee PARC_DATA real y construye [{trat, bloque, valor, ti}] para una variable numérica ─
+function getAnovaDataForVar(proto, varNombre) {
+  const bloques = getBloques(proto);
+  const ddsKeys = Object.keys(getDDSBuckets(proto));
+  const data = [];
+  bloques.forEach(bloque => {
+    bloque.o.forEach((ti) => {
+      let valor = null;
+      ddsKeys.forEach(ddsKey => {
+        if (valor != null) return;
+        const evalKey = proto.id + '-' + bloque.n + '-' + ti + '-' + ddsKey;
+        const d = PARC_DATA[evalKey];
+        if (!d) return;
+        // Variable numérica almacenada en muestras.promedio
+        if (d.muestras && d.muestras[varNombre] && d.muestras[varNombre].promedio != null) {
+          valor = Number(d.muestras[varNombre].promedio);
+        } else if (d[varNombre] != null && !isNaN(Number(d[varNombre]))) {
+          valor = Number(d[varNombre]);
+        }
+      });
+      if (valor != null) {
+        const trat = proto.trats[ti];
+        data.push({ trat: trat?.label || 'T'+(ti+1), bloque: bloque.n, valor, ti });
+      }
+    });
+  });
+  return data;
+}
+
+// ── Completitud: cuántas parcelas tienen dato para esta variable ─────────────
+function getCompletitudVar(proto, varNombre) {
+  const bloques  = getBloques(proto);
+  const ddsKeys  = Object.keys(getDDSBuckets(proto));
+  const total    = bloques.reduce((s, b) => s + b.o.length, 0);
+  let conDato    = 0;
+  bloques.forEach(bloque => {
+    bloque.o.forEach(ti => {
+      ddsKeys.forEach(ddsKey => {
+        const d = PARC_DATA[proto.id + '-' + bloque.n + '-' + ti + '-' + ddsKey];
+        if (!d) return;
+        const prom = d.muestras?.[varNombre]?.promedio;
+        const directo = d[varNombre];
+        if (prom != null || (directo != null && !isNaN(Number(directo)))) conDato++;
+      });
+    });
+  });
+  return { conDato, total };
+}
+
+let _resVarSel = null; // variable seleccionada en la pantalla de resultados
+
 function renderResultados(proto) {
   const el = document.getElementById('resultados-content');
   if (!el) return;
@@ -6233,187 +7002,248 @@ function renderResultados(proto) {
     return;
   }
 
-  const infoPanelRes = `<div style="background:#e8f5e9;border:1px solid #a5d6a7;border-radius:9px;padding:12px 16px;margin-bottom:16px;display:flex;gap:12px;align-items:flex-start;">
-    <span style="font-size:20px;flex-shrink:0;">ℹ️</span>
-    <div style="font-size:12.5px;color:#1b5e20;line-height:1.6;">
-      <strong>¿Qué muestra esta sección?</strong><br>
-      Muestra el <strong>análisis estadístico ANOVA + prueba de Tukey</strong> para el protocolo seleccionado, basado en los valores
-      de <em>rendimiento (kg/ha)</em> ingresados durante las evaluaciones de campo. Requiere al menos 2 tratamientos con datos registrados.
-      El sistema calcula: promedio por tratamiento, F-estadístico, CV%, significancia (*/**/***/NS) y grupos de diferencia estadística
-      (letras Tukey). También muestra el % de diferencia vs. el tratamiento testigo y barras comparativas de rendimiento.
-    </div>
-  </div>`;
-
-  if (!proto.rendimientos || proto.rendimientos.length < 2) {
-    el.innerHTML = `
-      <div class="sh"><div><div class="sh-t">Resultados — ${proto.nombre}</div><div class="sh-d">${proto.id}</div></div>
-        <button class="btn bo" onclick="goTo('protocolos')">← Volver</button></div>
-      ${infoPanelRes}
-      <div class="card card-pad" style="text-align:center;padding:40px;">
-        <div style="font-size:32px;margin-bottom:12px;">⏳</div>
-        <div style="font-weight:600;font-size:15px;margin-bottom:6px;">Evaluaciones de rendimiento pendientes</div>
-        <div style="font-size:13px;color:var(--tl);">Completá las evaluaciones de la variable "Rendimiento" para generar el análisis estadístico.</div>
-        <button class="btn bp" style="margin-top:18px;" onclick="irEvalProtocolo('${proto.id}')">📋 Ir a evaluaciones</button>
-      </div>`;
-    return;
+  // Variables numéricas del protocolo (Número y Porcentaje — las que tienen promedio)
+  const varsNum = (proto.vars || []).filter(v => v.tipo === 'Número' || v.tipo === 'Porcentaje');
+  if (!_resVarSel || !varsNum.find(v => v.nombre === _resVarSel)) {
+    _resVarSel = varsNum[0]?.nombre || null;
   }
 
-  const fills  = ['#1b5e20','#1565c0','#e65100','#6a1b9a','#00695c','#546e7a','#f57f17','#c62828'];
-  const tColCls= ['g','b','o','p','g','o'];
-  const trats  = proto.trats;
-  const reps   = proto.reps || 4;
-  const bloqs  = Array.from({length:reps},(_,i)=>['I','II','III','IV','V'][i]||String(i+1));
-  const ctrl   = proto.rendimientos[trats.length-1];
-  const maxR   = Math.max(...proto.rendimientos);
-  const precioDef = PRECIO_GRANO[proto.cultivo?.split(' /')[0]?.trim()||'Soya'] || 2.0;
+  const fills = ['#1b5e20','#1565c0','#e65100','#6a1b9a','#00695c','#546e7a','#f57f17','#c62828'];
+  const trats = proto.trats;
+  const reps  = proto.reps || 4;
+  const bloques = getBloques(proto);
 
-  // Simulate RCBD data from rendimientos (add realistic bloque variation)
-  const anovaData = [];
-  trats.forEach((tr,ti) => {
-    const base = proto.rendimientos[ti] || ctrl;
-    bloqs.forEach((b,bi) => {
-      const bloqEffect = (bi%2===0?1:-1) * base * 0.02 * (bi+1);
-      anovaData.push({trat:tr.label||tr.id||'T'+(ti+1), bloque:b, valor: Math.max(0, base+bloqEffect)});
-    });
-  });
-  const anova = calcANOVA(anovaData);
-  const groups = tukeyGroups(anova.tratMeans, anova.LSD);
+  // ── Panel de completitud por variable ────────────────────────────────────
+  const compHTML = varsNum.map(v => {
+    const { conDato, total } = getCompletitudVar(proto, v.nombre);
+    const pct = total > 0 ? Math.round(conDato / total * 100) : 0;
+    const sel = v.nombre === _resVarSel;
+    const color = pct === 100 ? 'var(--gm)' : pct > 0 ? 'var(--gold)' : 'var(--red)';
+    return `<div onclick="selectResVar('${proto.id}','${v.nombre.replace(/'/g,"\\'")}')"
+      style="cursor:pointer;border-radius:9px;padding:10px 13px;border:2px solid ${sel?'var(--pri)':'var(--bd)'};background:${sel?'var(--pril)':'var(--si)'};transition:all .15s;">
+      <div style="font-weight:${sel?'700':'600'};font-size:13px;color:${sel?'var(--pri)':'var(--gd)'};margin-bottom:5px;">${v.nombre}</div>
+      <div style="font-size:11px;color:var(--tl);margin-bottom:5px;">${v.unidad}</div>
+      <div style="display:flex;align-items:center;gap:7px;">
+        <div style="flex:1;background:var(--gp);border-radius:3px;height:5px;overflow:hidden;">
+          <div style="height:100%;width:${pct}%;background:${color};border-radius:3px;"></div>
+        </div>
+        <span style="font-size:10px;font-weight:700;color:${color};">${conDato}/${total}</span>
+      </div>
+    </div>`;
+  }).join('');
 
-  // ROI rows
-  const roiRows = trats.slice(0,-1).map((t,i) => {
-    const rend = proto.rendimientos[i] || 0;
-    const exc  = rend - ctrl;
-    const costo = calcCostoHa(t);
-    const ingreso = exc > 0 ? exc * precioDef : 0;
-    const gan = ingreso - (costo||0);
-    const bc = costo && costo > 0 ? ingreso/costo : null;
-    return {t, rend, exc, costo, ingreso, gan, bc};
+  // ── Datos reales para la variable seleccionada ───────────────────────────
+  const varObj = proto.vars.find(v => v.nombre === _resVarSel);
+  const anovaData = _resVarSel ? getAnovaDataForVar(proto, _resVarSel) : [];
+  const { conDato: datosDisp, total: datosTotal } = _resVarSel ? getCompletitudVar(proto, _resVarSel) : { conDato: 0, total: reps * trats.length };
+  const pctComp = datosTotal > 0 ? Math.round(datosDisp / datosTotal * 100) : 0;
+  const puedeANOVA = anovaData.length >= trats.length * 2; // al menos 2 bloques con datos
+
+  // ── Tabla de medias por tratamiento × bloque ─────────────────────────────
+  const tratMediasReal = {};
+  trats.forEach((t, ti) => {
+    const vals = anovaData.filter(d => d.ti === ti).map(d => d.valor);
+    tratMediasReal[t.label] = vals.length ? vals.reduce((s,v) => s+v, 0) / vals.length : null;
   });
+
+  let anova = null, groups = {}, anovaHTML = '', barrasHTML = '';
+
+  if (puedeANOVA) {
+    anova = calcANOVA(anovaData);
+    groups = tukeyGroups(anova.tratMeans, anova.LSD);
+    const maxMedia = Math.max(...Object.values(anova.tratMeans));
+
+    barrasHTML = trats.map((t, i) => {
+      const media = anova.tratMeans[t.label];
+      if (media == null) return '';
+      const pct = Math.round(media / maxMedia * 100);
+      const g = groups[t.label] || '—';
+      const ctrl = anova.tratMeans[trats[trats.length - 1]?.label] || media;
+      const vs = i < trats.length - 1 ? ((media - ctrl) / ctrl * 100) : 0;
+      return `<div style="margin-bottom:10px;">
+        <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;">
+          <span style="font-size:12px;font-weight:700;color:${fills[i]||'#aaa'};min-width:30px;">${t.label}</span>
+          <span style="font-size:12px;color:var(--gd);flex:1;">${t.nombre.length>26?t.nombre.slice(0,26)+'…':t.nombre}</span>
+          <span style="font-size:11px;font-weight:700;min-width:70px;text-align:right;">${media.toFixed(2)} ${varObj?.unidad||''}</span>
+          <span style="font-size:14px;font-weight:900;color:${fills[i]||'#aaa'};min-width:28px;text-align:center;">${g}</span>
+          ${i < trats.length-1 ? `<span style="font-size:11px;color:${vs>0?'var(--gm)':'var(--red)'};min-width:48px;text-align:right;">${vs>0?'+':''}${vs.toFixed(1)}%</span>` : '<span style="min-width:48px;"></span>'}
+        </div>
+        <div style="background:var(--gp);border-radius:4px;height:20px;overflow:hidden;">
+          <div style="height:100%;width:${pct}%;background:${fills[i]||'#aaa'};border-radius:4px;min-width:4px;"></div>
+        </div>
+      </div>`;
+    }).join('');
+
+    anovaHTML = `
+      <div class="sh" style="margin-top:18px;"><div class="sh-t" style="font-size:15px;">📋 ANOVA — Diseño en Bloques Completos al Azar (DBCA)</div></div>
+      <div class="card" style="margin-bottom:14px;overflow-x:auto;">
+        <table style="min-width:500px;">
+          <thead><tr>
+            <th>Fuente de variación</th><th style="text-align:right;">GL</th>
+            <th style="text-align:right;">SC</th><th style="text-align:right;">CM</th>
+            <th style="text-align:right;">F calc.</th><th>Pr &gt; F</th>
+          </tr></thead>
+          <tbody>
+            <tr><td>Bloques</td><td style="text-align:right;">${anova.glBloq}</td><td style="text-align:right;">${anova.SSBloq.toFixed(3)}</td><td style="text-align:right;">${(anova.SSBloq/anova.glBloq).toFixed(3)}</td><td style="text-align:right;">${(anova.SSBloq/anova.glBloq/anova.MSError).toFixed(2)}</td><td style="color:var(--tl);">NS</td></tr>
+            <tr><td><strong>Tratamientos</strong></td><td style="text-align:right;">${anova.glTrat}</td><td style="text-align:right;">${anova.SSTrat.toFixed(3)}</td><td style="text-align:right;">${anova.MSTrat.toFixed(3)}</td><td style="text-align:right;font-weight:700;">${anova.F.toFixed(2)}</td><td style="color:${anova.sig!=='NS'?'var(--gm)':'var(--red)'};font-weight:700;">${anova.pApprox} ${anova.sig}</td></tr>
+            <tr><td>Error experimental</td><td style="text-align:right;">${anova.glError}</td><td style="text-align:right;">${anova.SSError.toFixed(3)}</td><td style="text-align:right;">${anova.MSError.toFixed(3)}</td><td>—</td><td>—</td></tr>
+            <tr style="background:var(--gp);font-weight:700;"><td>Total</td><td style="text-align:right;">${anova.glTotal}</td><td style="text-align:right;">${anova.SSTotal.toFixed(3)}</td><td>—</td><td>—</td><td>—</td></tr>
+          </tbody>
+        </table>
+        <div style="padding:10px 14px;font-size:11px;color:var(--tl);border-top:1px solid var(--bd);">
+          CV = ${anova.CV.toFixed(2)}% · R² = ${anova.R2.toFixed(3)} · Media general = ${anova.grandMean.toFixed(3)} ${varObj?.unidad||''} · DMS Tukey (α=0.05) = ${anova.LSD.toFixed(3)}
+        </div>
+      </div>
+
+      <div class="sh"><div class="sh-t" style="font-size:15px;">📊 Medias — Prueba de Tukey (α=0.05)</div></div>
+      <div class="card" style="margin-bottom:14px;overflow-x:auto;">
+        <table style="min-width:420px;">
+          <thead><tr>
+            <th>Trat.</th><th>Nombre</th>
+            <th style="text-align:right;">n</th>
+            <th style="text-align:right;">Media</th>
+            <th style="text-align:right;">vs Control</th>
+            <th style="text-align:center;">Tukey</th>
+          </tr></thead>
+          <tbody>
+            ${trats.map((t, i) => {
+              const media = anova.tratMeans[t.label];
+              if (media == null) return '';
+              const g = groups[t.label] || '—';
+              const ctrl = anova.tratMeans[trats[trats.length-1]?.label] || media;
+              const vs = i < trats.length-1 ? ((media - ctrl) / ctrl * 100) : null;
+              const nObs = anovaData.filter(d => d.ti === i).length;
+              return `<tr>
+                <td><span style="display:inline-block;width:9px;height:9px;border-radius:50%;background:${fills[i]||'#aaa'};margin-right:5px;"></span><strong>${t.label}</strong></td>
+                <td style="font-size:12px;">${t.nombre}</td>
+                <td style="text-align:right;color:var(--tl);">${nObs}</td>
+                <td style="text-align:right;font-weight:700;">${media.toFixed(3)} ${varObj?.unidad||''}</td>
+                <td style="text-align:right;color:${vs!=null?(vs>0?'var(--gm)':'var(--red)'):'var(--tl)'};">${vs!=null?(vs>0?'+':'')+vs.toFixed(1)+'%':'—'}</td>
+                <td style="text-align:center;font-weight:900;font-size:16px;color:${fills[i]||'#aaa'};">${g}</td>
+              </tr>`;
+            }).join('')}
+          </tbody>
+        </table>
+        <div style="padding:8px 14px;font-size:11px;color:var(--tl);border-top:1px solid var(--bd);">Medias con distinta letra difieren significativamente (Tukey, α=0.05)</div>
+      </div>
+
+      <!-- Tabla detallada por bloque -->
+      <div class="sh"><div class="sh-t" style="font-size:15px;">🗂 Datos por unidad experimental</div></div>
+      <div class="card" style="margin-bottom:14px;overflow-x:auto;">
+        <table style="min-width:400px;">
+          <thead><tr>
+            <th>Bloque</th>
+            ${trats.map((t,i)=>`<th style="text-align:right;color:${fills[i]||'#aaa'};">${t.label}</th>`).join('')}
+          </tr></thead>
+          <tbody>
+            ${bloques.map(bloque => `<tr>
+              <td style="font-weight:600;">Bloque ${bloque.n}</td>
+              ${trats.map((t, ti) => {
+                const d = anovaData.find(x => x.bloque === bloque.n && x.ti === ti);
+                return `<td style="text-align:right;${d?'':'color:var(--red);'}">${d ? d.valor.toFixed(2) : '—'}</td>`;
+              }).join('')}
+            </tr>`).join('')}
+            <tr style="background:var(--gp);font-weight:700;">
+              <td>Media</td>
+              ${trats.map((t,i) => {
+                const m = anova.tratMeans[t.label];
+                return `<td style="text-align:right;color:${fills[i]||'#aaa'};">${m!=null?m.toFixed(2):'—'}</td>`;
+              }).join('')}
+            </tr>
+          </tbody>
+        </table>
+      </div>`;
+  } else {
+    anovaHTML = `<div class="card card-pad" style="text-align:center;padding:32px;margin-top:14px;">
+      <div style="font-size:28px;margin-bottom:10px;">⏳</div>
+      <div style="font-weight:600;font-size:14px;margin-bottom:6px;">Datos insuficientes para el análisis</div>
+      <div style="font-size:13px;color:var(--tl);">Se necesitan datos de al menos ${trats.length * 2} unidades experimentales (${trats.length} tratamientos × 2 bloques mínimo).<br>Actualmente: <strong>${anovaData.length}</strong> observación${anovaData.length!==1?'es':''} registrada${anovaData.length!==1?'s':''}.</div>
+      <button class="btn bp" style="margin-top:16px;" onclick="irEvalProtocolo('${proto.id}')">📋 Ir a registrar evaluaciones</button>
+    </div>`;
+    barrasHTML = `<div style="text-align:center;padding:24px;color:var(--tl);font-size:13px;">Sin datos suficientes para mostrar comparación.</div>`;
+  }
 
   el.innerHTML = `
     <div class="sh">
-      <div><div class="sh-t">Resultados — ${proto.nombre}</div><div class="sh-d">${proto.id} · DBCA · ${reps} bloques · ${trats.length} tratamientos · ${proto.cultivo}</div></div>
+      <div>
+        <div class="sh-t">Resultados estadísticos — ${proto.nombre}</div>
+        <div class="sh-d">${proto.codigo||proto.id} · DBCA · ${reps} bloques · ${trats.length} tratamientos · ${proto.cultivo}</div>
+      </div>
       <div style="display:flex;gap:7px;">
-        <button class="btn bo bs" onclick="generarPDFProtocolo(selectedProto)">📄 PDF este protocolo</button>
-        <button class="btn bo bs" onclick="generarPDFCampania()">📄 PDF campaña completa</button>
+        <button class="btn bo bs" onclick="generarPDFProtocolo(selectedProto)">📄 PDF</button>
         <button class="btn bo" onclick="goTo('detalle-protocolo')">← Protocolo</button>
       </div>
     </div>
 
-    ${infoPanelRes}
+    <!-- SELECTOR DE PROTOCOLO si hay más de uno -->
+    ${PROTOS.length > 1 ? `<div style="margin-bottom:14px;display:flex;align-items:center;gap:10px;">
+      <span style="font-size:13px;color:var(--tm);font-weight:600;">Protocolo:</span>
+      <select class="fi" style="max-width:320px;" onchange="selectedProto=PROTOS.find(p=>p.id===this.value);_resVarSel=null;renderResultados(selectedProto)">
+        ${PROTOS.map(p=>`<option value="${p.id}" ${p.id===proto.id?'selected':''}>${p.nombre} (${p.codigo||p.id})</option>`).join('')}
+      </select>
+    </div>` : ''}
 
-    <!-- STATS RÁPIDOS -->
-    <div class="stats g4" style="margin-bottom:18px;">
-      <div class="stat sg"><div class="sn">${roiRows.length>0?Math.max(...roiRows.map(r=>r.rend)).toLocaleString():'—'}</div><div class="sl">Mayor rendimiento (kg/ha)</div><div class="ss2">${roiRows.find(r=>r.rend===Math.max(...roiRows.map(x=>x.rend)))?.t.label||'—'}</div></div>
-      <div class="stat so"><div class="sn">CV: ${anova.CV.toFixed(1)}%</div><div class="sl">Coef. de variación</div><div class="ss2">${anova.CV<10?'Excelente':anova.CV<15?'Aceptable':'Alto'}</div></div>
-      <div class="stat ss"><div class="sn">F: ${anova.F.toFixed(2)}</div><div class="sl">F calculado</div><div class="ss2">P ${anova.pApprox} ${anova.sig}</div></div>
-      <div class="stat ${anova.sig!=='NS'?'sg':'sr'}"><div class="sn">${anova.sig}</div><div class="sl">Significancia estadística</div><div class="ss2">Tukey α=0.05</div></div>
+    <!-- COMPLETITUD POR VARIABLE -->
+    <div class="sh"><div class="sh-t" style="font-size:14px;">Variables del protocolo — completitud de datos</div></div>
+    <div style="display:grid;grid-template-columns:repeat(auto-fill,minmax(190px,1fr));gap:10px;margin-bottom:20px;">
+      ${varsNum.length ? compHTML : '<div style="color:var(--tl);font-size:13px;padding:12px;">No hay variables numéricas en este protocolo.</div>'}
     </div>
 
-    <div class="g2">
-      <!-- IZQUIERDA -->
+    ${_resVarSel ? `
+    <!-- ANÁLISIS DE LA VARIABLE SELECCIONADA -->
+    <div style="background:var(--pril);border:1px solid var(--pri);border-radius:9px;padding:12px 16px;margin-bottom:16px;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;">
       <div>
-        <div class="sh"><div class="sh-t" style="font-size:15px;">📊 Rendimiento por tratamiento (kg/ha)</div></div>
-        <div class="card cw" style="margin-bottom:14px;">
-          ${trats.map((t,i)=>{
-            const r=proto.rendimientos[i]||0;
-            const pct=Math.round(r/maxR*100);
-            const g=groups[t.label]||'—';
-            const cls=i===trats.length-1?'gr':(tColCls[i]||'g');
-            const vsCtrl=i<trats.length-1?((r-ctrl)/ctrl*100):0;
-            return `<div class="br">
-              <div class="bl" style="color:${fills[i]||'#aaa'};font-weight:600;">${t.label} · ${t.nombre.length>22?t.nombre.slice(0,22)+'…':t.nombre}</div>
-              <div class="bb"><div class="bf ${cls}" style="width:${pct}%;min-width:30px;">${r.toLocaleString()} kg/ha</div></div>
-              <span style="font-size:11px;font-weight:700;color:${fills[i]};margin-left:4px;min-width:28px;">${g}</span>
-              ${i<trats.length-1?`<span style="font-size:10px;color:${vsCtrl>0?'var(--gm)':'var(--red)'};margin-left:2px;">${vsCtrl>0?'+':''}${vsCtrl.toFixed(1)}%</span>`:''}
-            </div>`;
-          }).join('')}
-          <div style="margin-top:10px;padding-top:8px;border-top:1px solid var(--bd);font-size:11px;color:var(--tl);">
-            Letras distintas = diferencia significativa (Tukey, α=0.05) · Media general: ${anova.grandMean.toFixed(0)} kg/ha
-          </div>
-        </div>
-
-        <!-- ANOVA TABLE -->
-        <div class="sh"><div class="sh-t" style="font-size:15px;">📋 ANOVA — Diseño DBCA</div></div>
-        <div class="card" style="margin-bottom:14px;">
-          <table>
-            <thead><tr><th>Fuente de variación</th><th>GL</th><th style="text-align:right;">SC</th><th style="text-align:right;">CM</th><th style="text-align:right;">F calc.</th><th>Pr &gt; F</th></tr></thead>
-            <tbody>
-              <tr><td>Bloques</td><td>${anova.glBloq}</td><td style="text-align:right;">${anova.SSBloq.toFixed(0)}</td><td style="text-align:right;">${(anova.SSBloq/anova.glBloq).toFixed(0)}</td><td style="text-align:right;">${(anova.SSBloq/anova.glBloq/anova.MSError).toFixed(2)}</td><td style="color:var(--tl);">NS</td></tr>
-              <tr><td><strong>Tratamientos</strong></td><td>${anova.glTrat}</td><td style="text-align:right;">${anova.SSTrat.toFixed(0)}</td><td style="text-align:right;">${anova.MSTrat.toFixed(0)}</td><td style="text-align:right;font-weight:700;">${anova.F.toFixed(2)}</td><td style="color:${anova.sig!=='NS'?'var(--gm)':'var(--red)'};font-weight:700;">${anova.pApprox} ${anova.sig}</td></tr>
-              <tr><td>Error experimental</td><td>${anova.glError}</td><td style="text-align:right;">${anova.SSError.toFixed(0)}</td><td style="text-align:right;">${anova.MSError.toFixed(0)}</td><td>—</td><td>—</td></tr>
-              <tr style="background:var(--gp);font-weight:700;"><td>Total</td><td>${anova.glTotal}</td><td style="text-align:right;">${anova.SSTotal.toFixed(0)}</td><td>—</td><td>—</td><td>—</td></tr>
-            </tbody>
-          </table>
-          <div class="card-ft" style="font-size:11px;color:var(--tl);">
-            CV = ${anova.CV.toFixed(2)}% · R² = ${anova.R2.toFixed(3)} · Media gral = ${anova.grandMean.toFixed(1)} kg/ha · DMS (Tukey α=0.05) = ${anova.LSD.toFixed(1)}
-          </div>
-        </div>
+        <div style="font-size:13px;font-weight:700;color:var(--pri);">Analizando: ${_resVarSel}</div>
+        <div style="font-size:11px;color:var(--tl);margin-top:2px;">${varObj?.unidad||''} · ${datosDisp}/${datosTotal} parcelas con datos (${pctComp}%)</div>
       </div>
+      ${pctComp < 100 ? `<div style="background:#fff3e0;border:1px solid #ffcc80;border-radius:7px;padding:6px 12px;font-size:11px;color:#e65100;">
+        ⚠ Faltan ${datosTotal - datosDisp} parcela${datosTotal-datosDisp!==1?'s':''} — el ANOVA puede ser no representativo
+      </div>` : `<div style="background:var(--gl);border:1px solid var(--gb);border-radius:7px;padding:6px 12px;font-size:11px;color:var(--gm);">✓ Datos completos</div>`}
+    </div>
 
-      <!-- DERECHA -->
-      <div>
-        <!-- MEDIAS TUKEY -->
-        <div class="sh"><div class="sh-t" style="font-size:15px;">📊 Medias — Prueba de Tukey α=0.05</div></div>
-        <div class="card" style="margin-bottom:14px;">
-          <table>
-            <thead><tr><th>Trat.</th><th>Nombre</th><th style="text-align:right;">Media (kg/ha)</th><th style="text-align:right;">vs Control</th><th style="text-align:center;">Grupo</th></tr></thead>
-            <tbody>
-              ${trats.map((t,i)=>{
-                const r=proto.rendimientos[i]||0;
-                const g=groups[t.label]||'—';
-                const vs=i<trats.length-1?((r-ctrl)/ctrl*100):0;
-                return `<tr>
-                  <td><span style="display:inline-block;width:8px;height:8px;border-radius:50%;background:${fills[i]||'#aaa'};margin-right:4px;"></span><strong>${t.label}</strong></td>
-                  <td style="font-size:12px;">${t.nombre}</td>
-                  <td style="text-align:right;font-weight:700;">${r.toLocaleString()}</td>
-                  <td style="text-align:right;color:${vs>0?'var(--gm)':vs<0?'var(--red)':'var(--tl)'};">${i<trats.length-1?(vs>0?'+':'')+vs.toFixed(1)+'%':'—'}</td>
-                  <td style="text-align:center;font-weight:700;font-size:16px;">${g}</td>
-                </tr>`;
-              }).join('')}
-            </tbody>
-          </table>
-          <div class="card-ft" style="font-size:11px;color:var(--tl);">Medias con distinta letra difieren significativamente (Tukey, α=0.05)</div>
-        </div>
-
-        <!-- ROI -->
-        <div class="sh">
-          <div class="sh-t" style="font-size:15px;">💰 Análisis ROI (Bs/ha)</div>
-          <div style="display:flex;align-items:center;gap:6px;">
-            <span style="font-size:12px;color:var(--tm);">Precio grano:</span>
-            <input type="number" id="roi-precio" class="fi" value="${precioDef}" step="0.1" style="width:80px;" onchange="if(selectedProto)renderResultados(selectedProto)">
-            <span style="font-size:11px;color:var(--tl);">Bs/kg</span>
-          </div>
-        </div>
-        <div class="card" style="margin-bottom:14px;">
-          <table>
-            <thead><tr><th>Trat.</th><th style="text-align:right;">Exc. (kg/ha)</th><th style="text-align:right;">Ingreso extra</th><th style="text-align:right;">Costo aplic.</th><th style="text-align:right;">Ganancia neta</th><th style="text-align:center;">B/C</th></tr></thead>
-            <tbody>
-              ${roiRows.map((r,i)=>{
-                const bcStr = r.bc!=null ? r.bc.toFixed(2)+'x' : r.costo===null?'—':'∞';
-                const bcColor = r.bc===null?'var(--tl)':r.bc===null?'var(--sky)':r.bc>=2?'var(--gm)':r.bc>=1?'var(--gold)':'var(--red)';
-                return `<tr>
-                  <td><strong style="color:${fills[i]||'#aaa'};">${r.t.label}</strong></td>
-                  <td style="text-align:right;color:${r.exc>0?'var(--gm)':'var(--red)'};">${r.exc>0?'+':''}${r.exc.toLocaleString()} kg</td>
-                  <td style="text-align:right;">${r.ingreso>0?'+'+r.ingreso.toFixed(0):'0'} Bs</td>
-                  <td style="text-align:right;">${r.costo!=null?r.costo.toFixed(0)+' Bs':'—'}</td>
-                  <td style="text-align:right;font-weight:700;color:${r.gan>0?'var(--gm)':r.gan<0?'var(--red)':'var(--tm)'};">${r.gan>0?'+':''}${r.gan.toFixed(0)} Bs</td>
-                  <td style="text-align:center;font-weight:700;color:${bcColor};">${bcStr}</td>
-                </tr>`;
-              }).join('')}
-              <tr style="background:var(--gp);color:var(--tl);">
-                <td colspan="4" style="font-size:12px;">Control (referencia)</td>
-                <td style="text-align:right;">0 Bs</td><td style="text-align:center;">—</td>
-              </tr>
-            </tbody>
-          </table>
-        </div>
-
-        <!-- RECOMENDACIÓN -->
-        ${renderROIRecomendacion(roiRows, precioDef, proto)}
+    ${puedeANOVA ? `
+    <!-- STATS RÁPIDOS -->
+    <div style="display:grid;grid-template-columns:repeat(4,1fr);gap:10px;margin-bottom:18px;">
+      <div class="card card-pad" style="text-align:center;">
+        <div style="font-size:20px;font-weight:800;color:var(--gm);">${anova.CV.toFixed(1)}%</div>
+        <div style="font-size:11px;color:var(--tl);margin-top:3px;">CV</div>
+        <div style="font-size:10px;color:${anova.CV<10?'var(--gm)':anova.CV<15?'var(--gold)':'var(--red)'};">${anova.CV<10?'Excelente':anova.CV<15?'Aceptable':'Alto'}</div>
       </div>
-    </div>`;
+      <div class="card card-pad" style="text-align:center;">
+        <div style="font-size:20px;font-weight:800;color:var(--sky);">${anova.F.toFixed(2)}</div>
+        <div style="font-size:11px;color:var(--tl);margin-top:3px;">F calculado</div>
+        <div style="font-size:10px;color:var(--tl);">p ${anova.pApprox}</div>
+      </div>
+      <div class="card card-pad" style="text-align:center;">
+        <div style="font-size:20px;font-weight:800;color:var(--pri);">${anova.R2.toFixed(3)}</div>
+        <div style="font-size:11px;color:var(--tl);margin-top:3px;">R²</div>
+        <div style="font-size:10px;color:var(--tl);">Varianza explicada</div>
+      </div>
+      <div class="card card-pad" style="text-align:center;">
+        <div style="font-size:20px;font-weight:800;color:${anova.sig!=='NS'?'var(--gm)':'var(--red)'};">${anova.sig}</div>
+        <div style="font-size:11px;color:var(--tl);margin-top:3px;">Significancia</div>
+        <div style="font-size:10px;color:var(--tl);">Tukey α=0.05</div>
+      </div>
+    </div>
+    <!-- BARRAS COMPARATIVAS -->
+    <div class="sh"><div class="sh-t" style="font-size:15px;">📊 Comparación de medias por tratamiento</div></div>
+    <div class="card card-pad" style="margin-bottom:14px;">
+      ${barrasHTML}
+      <div style="margin-top:8px;padding-top:8px;border-top:1px solid var(--bd);font-size:11px;color:var(--tl);">
+        Letras distintas = diferencia estadísticamente significativa (Tukey, α=0.05)
+      </div>
+    </div>` : ''}
+
+    ${anovaHTML}
+    ` : '<div class="card card-pad" style="text-align:center;color:var(--tl);font-size:13px;">Seleccioná una variable para ver el análisis.</div>'}
+  `;
 }
+
+function selectResVar(protoId, varNombre) {
+  _resVarSel = varNombre;
+  renderResultados(selectedProto);
+}
+
 
 function renderROIRecomendacion(roiRows, precioDef, proto) {
   if (!roiRows.length) return '';
@@ -6534,29 +7364,28 @@ function cambiarTipoCambio(n) {
 // Retorna opciones <option> de momento según cultivo activo en el formulario.
 // Lee las etapas fenológicas desde CULTIVOS (configuración del usuario).
 // Si no hay cultivos configurados o el cultivo no tiene etapas, muestra solo opciones genéricas.
-function getMomentoOpts(selectedVal) {
-  const cultivoSel = document.getElementById('proto-cultivo-sel');
-  const cultivoNombre = cultivoSel ? cultivoSel.value : '';
+function getMomentoOpts(selectedVal, cultivoHint) {
+  // cultivoHint permite pasar el nombre del cultivo cuando el DOM no está listo
+  const cultivoSel = document.getElementById('proto-cultivo-sel') || document.getElementById('pf-cultivo');
+  const cultivoNombre = cultivoHint || (cultivoSel ? cultivoSel.value : '');
 
-  // Buscar etapas fenológicas del cultivo seleccionado en CULTIVOS
   let etapasFenoLogicas = [];
-  if (cultivoNombre && CULTIVOS.length) {
-    // Obtener todas las variedades de ese cultivo que tengan etapas
-    const match = CULTIVOS.filter(c => c.cultivo === cultivoNombre && c.fenologia && c.fenologia.length);
-    if (match.length) {
-      // Usar las etapas de la primera variedad que las tenga
-      etapasFenoLogicas = match[0].fenologia.map(s => s.codigo);
-    }
+  if (CULTIVOS && CULTIVOS.length) {
+    const match = CULTIVOS.filter(c =>
+      (c.cultivo === cultivoNombre || c.variedad === cultivoNombre) && c.fenologia && c.fenologia.length
+    );
+    if (match.length) etapasFenoLogicas = match[0].fenologia.map(s => s.codigo);
   }
 
-  // Etapas siempre presentes (independiente del cultivo)
   const etapasGeneral = ['Pre-siembra', 'Pre-emergencia', 'Siembra'];
-  const etapasFinal = ['Post-cosecha'];
-
+  const etapasFinal   = ['Post-cosecha'];
   const etapas = [...etapasGeneral, ...etapasFenoLogicas, ...etapasFinal];
 
+  // Si el valor guardado no está en la lista, agregarlo para que no se pierda
+  if (selectedVal && !etapas.includes(selectedVal)) etapas.splice(etapasGeneral.length, 0, selectedVal);
+
   return etapas.map(e =>
-    `<option${selectedVal === e ? ' selected' : ''}>${e}</option>`
+    `<option${selectedVal && selectedVal === e ? ' selected' : ''}>${e}</option>`
   ).join('');
 }
 
@@ -6627,7 +7456,7 @@ function addFertRow() {
     </td>
     <td><input class="fi fert-ia-vis" type="text" readonly style="background:var(--si);font-size:12px;min-width:80px;color:var(--tl);"></td>
     <td><input class="fi fert-conc" type="text" readonly style="background:var(--si);font-size:12px;min-width:70px;color:var(--tl);"></td>
-    <td><input class="fi fert-dosis" type="text" placeholder="ej. 100 kg/ha" style="max-width:110px;"></td>
+    <td><div class="iuw" style="min-width:140px;"><input class="fi fert-dosis" type="number" placeholder="ej. 100" min="0" step="any" style="margin:0;"><select class="us fert-unidad-dosis">${medidasDosisOptions('kg/ha')}</select></div></td>
     <td><select class="fi sel-momento fert-momento" style="max-width:140px;">${momentoOpts}</select></td>
     <td><select class="fi fert-metodo" style="max-width:120px;"><option>Al voleo</option><option>Incorporado</option><option>En banda</option><option>Foliar</option></select></td>
     <td><div style="display:flex;align-items:center;gap:4px;"><span style="font-size:11px;color:var(--tl);">Bs</span><input class="fi fert-costo" type="number" placeholder="0" style="max-width:80px;" min="0" step="0.01"></div></td>
@@ -6784,12 +7613,24 @@ function actualizarCodigoPreview() {
 
 function _actualizarTecnicosPorCenter() {
   const center = document.getElementById('pf-center')?.value || getUserCenters()[0] || '';
-  const sel = document.getElementById('pf-tecnico');
-  if (!sel) return;
-  const tecActual = sel.value;
   const tecs = getTecnicos(center);
-  sel.innerHTML = '<option value="">— seleccionar —</option>' +
-    tecs.map(u => `<option value="${u.nombre}"${u.nombre === tecActual ? ' selected' : ''}>${u.nombre}</option>`).join('');
+
+  // Poblar el técnico responsable del protocolo
+  const sel = document.getElementById('pf-tecnico');
+  if (sel) {
+    const tecActual = sel.value;
+    sel.innerHTML = '<option value="">— seleccionar —</option>' +
+      tecs.map(u => `<option value="${u.nombre}"${u.nombre === tecActual ? ' selected' : ''}>${u.nombre}</option>`).join('');
+  }
+
+  // Poblar técnicos en cada variable del formulario
+  const tecOpts = '<option value="">Cualquiera del protocolo</option>' +
+    tecs.map(u => `<option value="${u.id}">${u.nombre}</option>`).join('');
+  document.querySelectorAll('[id^="var-tec-"]').forEach(varSel => {
+    const current = varSel.value;
+    varSel.innerHTML = tecOpts;
+    if (current) varSel.value = current;
+  });
 }
 
 function imprimirProtocolo() {
@@ -6827,7 +7668,7 @@ function imprimirProtocolo() {
   const varRows = (p.vars||[]).map((v,i) => `
     <tr>
       <td style="text-align:center;">${i+1}</td>
-      <td>${v.nombre||'—'}</td>
+      <td>${v.nombre||'—'}${v.formula ? `<br><span style="font-size:8.5pt;color:#1a5c2e;font-family:monospace;">= ${v.formula}</span>` : ''}</td>
       <td style="text-align:center;">${v.unidad||'—'}</td>
       <td>${v.modo||'DDS'} ${v.valor||''}${v.valor?' días':''}</td>
       <td>${v.tecnico||'—'}</td>
@@ -6840,7 +7681,7 @@ function imprimirProtocolo() {
 <title>Protocolo ${p.codigo||p.id}</title>
 <style>
   * { margin:0; padding:0; box-sizing:border-box; }
-  body { font-family:'Times New Roman', Times, serif; font-size:11pt; color:#111; background:#fff; }
+  body { font-family:'Calibri','Segoe UI',Arial,sans-serif; font-size:11pt; color:#111; background:#fff; }
   .page { width:21cm; min-height:29.7cm; margin:0 auto; padding:2cm 2.2cm 2.5cm; }
 
   /* Encabezado institucional */
@@ -7049,38 +7890,100 @@ function imprimirProtocolo() {
 function _pdfStyles() {
   return `
     * { margin:0; padding:0; box-sizing:border-box; }
-    body { font-family:'Times New Roman',Times,serif; font-size:11pt; color:#111; background:#fff; }
-    .page { width:21cm; min-height:29.7cm; margin:0 auto; padding:1.8cm 2cm 2.2cm; }
-    .hdr { display:flex; align-items:flex-start; justify-content:space-between; border-bottom:2.5pt solid #1a5c2e; padding-bottom:8pt; margin-bottom:10pt; }
-    .hdr-logo .org { font-size:9pt; font-weight:700; color:#1a5c2e; text-transform:uppercase; }
-    .hdr-logo .sub { font-size:8pt; color:#444; }
-    .hdr-center { flex:1; text-align:center; padding:0 12pt; }
-    .hdr-center .doc-title { font-size:12pt; font-weight:700; color:#1a5c2e; text-transform:uppercase; letter-spacing:0.8pt; }
-    .hdr-right { text-align:right; font-size:8pt; color:#555; min-width:80pt; }
-    .hdr-right strong { display:block; font-size:9pt; color:#111; }
-    .proto-band { background:#1a5c2e; color:#fff; padding:6pt 10pt; margin-bottom:10pt; }
-    .proto-band h2 { font-size:11pt; }
-    .proto-band .sub { font-size:8.5pt; opacity:0.85; margin-top:2pt; }
-    .sec { margin-bottom:12pt; page-break-inside:avoid; }
-    .sec-title { font-size:10.5pt; font-weight:700; color:#1a5c2e; border-bottom:1pt solid #1a5c2e; padding-bottom:2pt; margin-bottom:6pt; text-transform:uppercase; }
-    .sec-title .sn { display:inline-block; background:#1a5c2e; color:#fff; border-radius:2pt; padding:0 5pt; margin-right:5pt; font-size:9.5pt; }
-    table { border-collapse:collapse; width:100%; font-size:10pt; margin-top:3pt; }
-    th { background:#1a5c2e; color:#fff; padding:4pt 7pt; font-size:9pt; font-weight:700; text-align:left; }
-    td { border:0.5pt solid #bbb; padding:3pt 7pt; vertical-align:top; }
-    tr:nth-child(even) td { background:#f8fdf9; }
-    .badge { display:inline-block; padding:1pt 7pt; border-radius:8pt; font-size:8.5pt; font-weight:700; }
-    .done { background:#e8f5e9; color:#1a5c2e; }
-    .pend { background:#fff9e6; color:#b45309; }
-    .info-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:5pt; margin-bottom:6pt; }
-    .info-cell { border:0.5pt solid #bbb; padding:4pt 6pt; }
-    .info-cell .lbl { font-size:8pt; color:#666; text-transform:uppercase; }
-    .info-cell .val { font-size:10pt; font-weight:700; margin-top:1pt; }
-    .footer-legal { font-size:7.5pt; color:#888; text-align:center; margin-top:10pt; border-top:0.5pt solid #bbb; padding-top:6pt; }
-    .no-print { background:#1a5c2e; padding:10px 20px; display:flex; align-items:center; gap:12px; }
-    @media print { .no-print { display:none !important; } .page { padding:1.2cm 1.5cm 1.8cm; } }`;
+    body { font-family:'Calibri',Calibri,sans-serif; font-size:11pt; color:#1a1a1a; background:#f4f6f8; }
+
+    /* ── TOOLBAR ── */
+    .no-print { background:#0f4c2a; padding:11px 22px; display:flex; align-items:center; gap:14px; position:sticky; top:0; z-index:100; }
+    .no-print button { background:#22c55e; color:#fff; border:none; border-radius:7px; padding:7px 18px; font-size:11pt; font-family:'Calibri',Calibri,sans-serif; font-weight:700; cursor:pointer; }
+    .no-print span { color:#a7f3d0; font-size:10pt; }
+
+    /* ── PAGE ── */
+    .page { width:21cm; min-height:29.7cm; margin:18px auto; background:#fff; border-radius:4px; box-shadow:0 2px 16px rgba(0,0,0,.12); overflow:hidden; }
+
+    /* ── DOC HEADER ── */
+    .hdr { display:flex; align-items:stretch; border-bottom:3pt solid #0f4c2a; }
+    .hdr-logo { background:#0f4c2a; color:#fff; padding:14px 18px; display:flex; flex-direction:column; justify-content:center; min-width:110pt; }
+    .hdr-logo .ic  { font-size:24pt; line-height:1; }
+    .hdr-logo .org { font-size:8pt; font-weight:700; text-transform:uppercase; letter-spacing:1.5px; margin-top:4px; }
+    .hdr-logo .sub { font-size:7pt; opacity:.7; margin-top:2px; }
+    .hdr-center { flex:1; padding:12px 16px; }
+    .hdr-center .doc-type  { font-size:7.5pt; font-weight:700; color:#0f4c2a; text-transform:uppercase; letter-spacing:1.5px; margin-bottom:3px; }
+    .hdr-center .doc-title { font-size:13pt; font-weight:700; color:#1a1a1a; line-height:1.2; }
+    .hdr-center .doc-meta  { font-size:8.5pt; color:#666; margin-top:5px; }
+    .hdr-right { background:#f8faf9; border-left:1pt solid #e0e8e3; padding:12px 16px; text-align:right; min-width:100pt; display:flex; flex-direction:column; justify-content:center; }
+    .hdr-right .code { font-size:13pt; font-weight:700; color:#0f4c2a; }
+    .hdr-right .date { font-size:8pt; color:#666; margin-top:3px; }
+    .hdr-right .avance-lbl { font-size:7.5pt; color:#888; margin-top:5px; }
+    .avance-bar { height:4px; background:#e0e8e3; border-radius:3px; margin-top:3px; overflow:hidden; }
+    .avance-bar-fill { height:100%; background:#22c55e; border-radius:3px; }
+
+    /* ── PROTO BAND ── */
+    .proto-band { background:linear-gradient(135deg,#0f4c2a 0%,#1a6e3f 100%); color:#fff; padding:10px 18px; }
+    .proto-band h2 { font-size:11.5pt; font-weight:700; margin-bottom:4px; }
+    .proto-band .sub { font-size:8.5pt; opacity:.88; }
+    .proto-band .chips { display:flex; gap:7px; flex-wrap:wrap; margin-top:6px; }
+    .chip { display:inline-flex; align-items:center; gap:3px; background:rgba(255,255,255,.18); border-radius:20px; padding:2px 9px; font-size:8pt; }
+
+    /* ── SUMMARY CARDS ── */
+    .summary-row { display:flex; border-bottom:1pt solid #e8ede9; }
+    .sum-card { flex:1; padding:10px 12px; border-right:1pt solid #e8ede9; }
+    .sum-card:last-child { border-right:none; }
+    .sum-card .lbl { font-size:7pt; font-weight:700; text-transform:uppercase; letter-spacing:.8px; color:#888; margin-bottom:3px; }
+    .sum-card .val { font-size:15pt; font-weight:700; color:#0f4c2a; line-height:1; }
+    .sum-card .sub { font-size:7.5pt; color:#aaa; margin-top:2px; }
+
+    /* ── SECTIONS ── */
+    .sec { padding:14px 18px; border-bottom:1pt solid #eef2ee; page-break-inside:avoid; }
+    .sec:last-child { border-bottom:none; }
+    .sec-title { display:flex; align-items:center; gap:8px; margin-bottom:11px; }
+    .sec-title .sn { background:#0f4c2a; color:#fff; border-radius:4px; width:20px; height:20px; display:flex; align-items:center; justify-content:center; font-size:8.5pt; font-weight:700; flex-shrink:0; }
+    .sec-title .label { font-size:10.5pt; font-weight:700; color:#0f4c2a; }
+    .sec-title .sub-label { font-size:8.5pt; color:#888; font-weight:400; margin-left:4px; }
+
+    /* ── TABLES ── */
+    table { border-collapse:collapse; width:100%; font-size:11pt; }
+    thead tr { background:#0f4c2a; }
+    thead th { color:#fff; padding:5pt 8pt; font-size:8.5pt; font-weight:700; text-align:left; white-space:nowrap; }
+    thead th.ctr { text-align:center; }
+    tbody tr:nth-child(even) { background:#f7faf8; }
+    td { padding:5pt 8pt; border-bottom:.5pt solid #e8ede9; vertical-align:middle; font-size:11pt; }
+    td.ctr { text-align:center; }
+    td.val { text-align:center; font-weight:700; color:#0f4c2a; }
+
+    /* ── BADGES ── */
+    .badge { display:inline-flex; align-items:center; gap:3px; border-radius:12pt; padding:1.5pt 8pt; font-size:8pt; font-weight:700; }
+    .done { background:#dcfce7; color:#15803d; }
+    .pend { background:#fef9c3; color:#a16207; }
+
+    /* ── INFO GRID ── */
+    .info-grid { display:grid; grid-template-columns:repeat(3,1fr); gap:5pt; margin-bottom:8pt; }
+    .info-cell { border:1pt solid #e0e8e3; border-radius:4px; padding:6pt 8pt; background:#fafcfa; }
+    .info-cell .lbl { font-size:7.5pt; font-weight:700; text-transform:uppercase; letter-spacing:.7px; color:#888; margin-bottom:2px; }
+    .info-cell .val { font-size:11pt; font-weight:700; color:#0f4c2a; }
+
+    /* ── MUESTRAS / PROMEDIO ── */
+    .muestras-cell { font-size:8.5pt; color:#666; margin-top:2pt; }
+    .prom-val { font-weight:700; font-size:11pt; color:#0f4c2a; }
+
+    /* ── BITÁCORA ── */
+    .aplic-row { display:flex; gap:10px; padding:7pt 0; border-bottom:.5pt solid #eef2ee; align-items:flex-start; }
+    .aplic-date { background:#0f4c2a; color:#fff; border-radius:5px; padding:3px 9px; font-size:8pt; font-weight:700; white-space:nowrap; flex-shrink:0; }
+
+    /* ── FOOTER ── */
+    .footer-legal { background:#f4f6f4; padding:8px 18px; display:flex; justify-content:space-between; border-top:1pt solid #dde8dd; font-size:7.5pt; color:#888; }
+
+    @media print {
+      body { background:#fff; }
+      .no-print { display:none !important; }
+      .page { margin:0; border-radius:0; box-shadow:none; }
+      .sec { page-break-inside:avoid; }
+    }`;
 }
 
 // PDF resumen de evaluaciones y aplicaciones del protocolo completo
+// Alias para llamar desde la tabla de Evaluaciones home
+function imprimirEvaluacionesProto(protoId) { imprimirEvaluaciones(protoId); }
+
 function imprimirEvaluaciones(protoId) {
   const p = PROTOS.find(x => x.id === protoId) || selectedProto;
   if (!p) { toast('⚠ No se encontró el protocolo'); return; }
@@ -7088,48 +7991,71 @@ function imprimirEvaluaciones(protoId) {
   const fechaHoy = new Date().toLocaleDateString('es-BO', {day:'2-digit',month:'long',year:'numeric'});
   const centerNombre = (CENTERS_DATA.find(c=>c.id===p.center)?.nombreCompleto||CENTERS_DATA.find(c=>c.id===p.center)?.nombre||p.center);
 
-  // Agrupar evaluaciones por variable y bloque
+  // Agrupar variables en buckets (igual que la app)
   const bloques = getBloques(p);
-  const vars = p.vars || [];
+  const buckets = getDDSBuckets(p);
+  const bucketList = Object.entries(buckets);
 
-  // Estado de avance por parcela
+  // Conteo global de avance
   let totalParc = 0, totalDone = 0;
-  const resumenVars = vars.map(v => {
-    const varRows = bloques.map(b => {
-      return p.trats.map((t, ti) => {
-        const evalKey = `${p.id}-${b.n}-${ti}-${v.modo}_${v.valor}`;
-        const parcKey = `${p.id}-${b.n}-${ti}`;
-        const done = !!EVAL_STATE_PROG[evalKey] || !!EVAL_STATE[parcKey];
-        const datos = PARC_DATA[evalKey] || {};
-        const val = datos[v.nombre] !== undefined ? datos[v.nombre] : (datos.muestras ? Object.values(datos.muestras).filter(x=>x!=='').join(', ') : '—');
+  bucketList.forEach(([bKey]) => {
+    bloques.forEach(b => {
+      p.trats.forEach((t, ti) => {
+        const evalKey = `${p.id}-${b.n}-${ti}-${bKey}`;
         totalParc++;
-        if (done) totalDone++;
-        return { b: b.n, label: t.label||'T'+(ti+1), trat: t.nombre||'', done, val, fecha: datos.fecha||'—', tecnico: datos.tecnico||'—' };
+        if (EVAL_STATE_PROG[evalKey]) totalDone++;
       });
-    }).flat();
-    return { v, rows: varRows };
+    });
   });
 
   // Aplicaciones / bitácora
   const aplicaciones = APLICACIONES[p.id] || [];
 
-  let varTablas = resumenVars.map((rv, vi) => `
+  // Una tabla por BUCKET (momento de evaluación), con columnas por variable
+  let varTablas = bucketList.map(([bKey, bucket], bi) => {
+    const bVars = bucket.vars || [];
+    // Cabecera de columnas de variables
+    const varCols = bVars.map(v => `<th>${v.nombre}<br><span style="font-weight:400;font-size:8pt;">${v.unidad||''}</span></th>`).join('');
+    // Filas: una por bloque×tratamiento
+    const filas = bloques.map(b => {
+      return p.trats.map((t, ti) => {
+        const evalKey = `${p.id}-${b.n}-${ti}-${bKey}`;
+        const done = !!EVAL_STATE_PROG[evalKey];
+        const datos = PARC_DATA[evalKey] || {};
+        const valCells = bVars.map(v => {
+          if (!done) return `<td style="color:#bbb;text-align:center;">—</td>`;
+          const nm = v.nombre;
+          const isEmerg = nm.toLowerCase().includes('emergencia') || nm.toLowerCase().includes('emergen');
+          let val = '—';
+          if (datos[nm] !== undefined && datos[nm] !== null) {
+            val = isEmerg ? datos[nm]+'%' : String(datos[nm]);
+          } else if (datos.muestras && datos.muestras[nm]) {
+            const vm2 = datos.muestras[nm];
+            if (vm2.promedio !== undefined && vm2.promedio !== null) {
+              val = isEmerg ? vm2.promedio+'%' : String(vm2.promedio);
+            }
+          }
+          return `<td style="text-align:center;font-weight:700;">${val}</td>`;
+        }).join('');
+        return `<tr>
+          <td style="text-align:center;">${b.n}</td>
+          <td>${t.label||'T'+(ti+1)} <span style="font-size:9pt;color:#555;">— ${t.nombre||''}</span></td>
+          <td style="text-align:center;"><span class="badge ${done?'done':'pend'}">${done?'✓':'Pendiente'}</span></td>
+          ${valCells}
+          <td style="font-size:9pt;">${done ? (datos.fecha||'—') : '—'}</td>
+          <td style="font-size:9pt;">${done ? (datos.tecnico||'—') : '—'}</td>
+        </tr>`;
+      }).join('');
+    }).join('');
+    return `
     <div class="sec">
-      <div class="sec-title"><span class="sn">${vi+1}</span>Variable: ${rv.v.nombre} <span style="font-weight:400;font-size:9pt;">(${rv.v.unidad||'—'}) — ${rv.v.modo} ${rv.v.valor} días</span></div>
+      <div class="sec-title"><span class="sn">${bi+1}</span>${bucket.modo} ${bucket.valor} días — ${bVars.length} variable${bVars.length>1?'s':''}</div>
       <table>
-        <thead><tr><th>Bloque</th><th>Tratamiento</th><th style="text-align:center;">Estado</th><th>Valor registrado</th><th>Fecha eval.</th><th>Técnico</th></tr></thead>
-        <tbody>${rv.rows.map(r=>`
-          <tr>
-            <td style="text-align:center;">${r.b}</td>
-            <td>${r.label} — <span style="font-size:9.5pt;">${r.trat}</span></td>
-            <td style="text-align:center;"><span class="badge ${r.done?'done':'pend'}">${r.done?'✓ Evaluada':'Pendiente'}</span></td>
-            <td>${r.done ? r.val : '—'}</td>
-            <td style="font-size:9.5pt;">${r.done ? r.fecha : '—'}</td>
-            <td style="font-size:9.5pt;">${r.done ? r.tecnico : '—'}</td>
-          </tr>`).join('')}
-        </tbody>
+        <thead><tr><th>Bloque</th><th>Tratamiento</th><th style="text-align:center;">Estado</th>${varCols}<th>Fecha eval.</th><th>Técnico</th></tr></thead>
+        <tbody>${filas}</tbody>
       </table>
-    </div>`).join('');
+    </div>`;
+  }).join('');
 
   const aplTabla = aplicaciones.length ? `
     <div class="sec" style="page-break-before:auto;">
@@ -7148,44 +8074,59 @@ function imprimirEvaluaciones(protoId) {
       </table>
     </div>` : `<div class="sec"><div class="sec-title">🧪 Bitácora de aplicaciones</div><p style="color:#888;font-style:italic;padding:8pt;">Sin aplicaciones registradas para este ensayo.</p></div>`;
 
+  const avancePct = totalParc > 0 ? Math.round(totalDone/totalParc*100) : 0;
+  const totalVars = bucketList.reduce((a,[,b])=>a+(b.vars||[]).length,0);
   win.document.write(`<!DOCTYPE html><html lang="es"><head><meta charset="UTF-8">
 <title>Evaluaciones — ${p.codigo||p.id}</title>
 <style>${_pdfStyles()}</style></head><body>
 <div class="no-print">
-  <button onclick="window.print()" style="background:#fff;color:#1a5c2e;border:none;border-radius:6px;padding:8px 20px;font-weight:700;font-size:13px;cursor:pointer;">🖨️ Imprimir / Guardar PDF</button>
-  <span style="color:#fff;font-size:12px;">Evaluaciones: ${p.codigo||p.id} — ${p.nombre}</span>
+  <button onclick="window.print()">🖨️ Imprimir / Guardar PDF</button>
+  <span>Informe de Evaluaciones · ${p.codigo||p.id} — ${p.nombre}</span>
 </div>
 <div class="page">
   <div class="hdr">
     <div class="hdr-logo">
-      <div style="font-size:28pt;line-height:1;">🌿</div>
-      <div class="org">Greenfield CoE</div>
+      <div class="ic">🌿</div>
+      <div class="org">Greenfield</div>
       <div class="sub">Center of Excellence</div>
     </div>
     <div class="hdr-center">
-      <div class="doc-title">Informe de Evaluaciones</div>
-      <div style="font-size:9pt;color:#555;">Center: ${centerNombre} · Campaña: ${p.camp||'—'}</div>
+      <div class="doc-type">Informe de Evaluaciones de Campo</div>
+      <div class="doc-title">${p.nombre}</div>
+      <div class="doc-meta">📍 ${centerNombre} &nbsp;·&nbsp; 🌱 ${p.cultivo||'—'} ${p.variedad?'('+p.variedad+')':''} &nbsp;·&nbsp; 👤 ${p.tecnico||p.creadoPor||'—'}</div>
     </div>
     <div class="hdr-right">
-      <strong>${p.codigo||p.id}</strong>
-      Fecha: ${fechaHoy}<br>
-      Avance: ${totalDone}/${totalParc} parcelas
+      <div class="code">${p.codigo||p.id}</div>
+      <div class="date">${fechaHoy}</div>
+      <div class="avance-lbl">Avance evaluaciones</div>
+      <div class="avance-bar"><div class="avance-bar-fill" style="width:${avancePct}%"></div></div>
+      <div style="font-size:8pt;font-weight:700;color:#0f4c2a;margin-top:2px;">${totalDone} / ${totalParc} parcelas</div>
     </div>
   </div>
   <div class="proto-band">
     <h2>${p.nombre}</h2>
-    <div class="sub">${p.cultivo||''} (${p.variedad||''}) · ${p.trats?.length||0} tratamientos · ${p.reps||0} repeticiones · Técnico: ${p.tecnico||p.creadoPor||'—'}</div>
-  </div>
-  <div class="sec">
-    <div class="info-grid">
-      <div class="info-cell"><div class="lbl">Parcelas evaluadas</div><div class="val">${totalDone} / ${totalParc}</div></div>
-      <div class="info-cell"><div class="lbl">Avance</div><div class="val">${totalParc>0?Math.round(totalDone/totalParc*100):0}%</div></div>
-      <div class="info-cell"><div class="lbl">Variables evaluadas</div><div class="val">${vars.length}</div></div>
+    <div class="sub">Campaña: ${p.camp||'—'} · Center: ${centerNombre}</div>
+    <div class="chips">
+      <span class="chip">🧪 ${p.trats?.length||0} tratamientos</span>
+      <span class="chip">📦 ${p.reps||0} repeticiones (DBCA)</span>
+      <span class="chip">📐 ${(p.trats?.length||0)*(p.reps||0)} unidades exp.</span>
+      ${p.semillas_por_metro ? '<span class="chip">🌱 '+p.semillas_por_metro+' sem/m lineal</span>' : ''}
+      ${bucketList.length ? '<span class="chip">📋 '+bucketList.length+' momento'+(bucketList.length>1?'s':'')+' de evaluación</span>' : ''}
     </div>
+  </div>
+  <div class="summary-row">
+    <div class="sum-card"><div class="lbl">Parcelas evaluadas</div><div class="val">${totalDone}</div><div class="sub">de ${totalParc} total</div></div>
+    <div class="sum-card"><div class="lbl">Avance</div><div class="val">${avancePct}%</div><div class="sub">${bucketList.length} de ${bucketList.length} momentos</div></div>
+    <div class="sum-card"><div class="lbl">Variables</div><div class="val">${totalVars}</div><div class="sub">en ${bucketList.length} momento${bucketList.length>1?'s':''}</div></div>
+    <div class="sum-card"><div class="lbl">Tratamientos</div><div class="val">${p.trats?.length||0}</div><div class="sub">${p.reps||0} bloques DBCA</div></div>
+    <div class="sum-card"><div class="lbl">Cultivo</div><div class="val" style="font-size:10pt;">${p.cultivo||'—'}</div><div class="sub">${p.variedad||''}</div></div>
   </div>
   ${varTablas}
   ${aplTabla}
-  <div class="footer-legal">Documento generado por el Sistema de Gestión de Ensayos — Greenfield Center of Excellence · ${fechaHoy}<br>Protocolo ${p.codigo||p.id} · Center ${centerNombre}</div>
+  <div class="footer-legal">
+    <span>Greenfield Center of Excellence · Sistema de Gestión de Ensayos · ${fechaHoy}</span>
+    <span>${p.codigo||p.id} · Center: ${centerNombre} · Confidencial</span>
+  </div>
 </div></body></html>`);
   win.document.close();
 }
@@ -7209,12 +8150,38 @@ function imprimirEvaluacionIndividual(protoId, evalKey, parcKey) {
   const done = !!EVAL_STATE_PROG[evalKey] || !!EVAL_STATE[parcKey];
 
   const varFilas = (bucket.vars || p.vars || []).map(v => {
-    const val = datos[v.nombre] !== undefined ? datos[v.nombre] : '—';
-    const muestras = datos.muestras ? Object.entries(datos.muestras).filter(([k,v2])=>k.startsWith(v.nombre)).map(([k,v2])=>`<span style="font-size:9pt;">${v2||'—'}</span>`).join(', ') : '';
+    const nm = v.nombre;
+    const isEmerg = nm.toLowerCase().includes('emergencia') || nm.toLowerCase().includes('emergen');
+    // Valor oficial (promedio o %)
+    const valOficial = datos[nm] !== undefined && datos[nm] !== null ? datos[nm] : null;
+    // Muestras individuales
+    const vm = datos.muestras ? datos.muestras[nm] : null;
+    let muestrasHtml = '';
+    let valorMostrado = '';
+    if (vm) {
+      const vals = (vm.valores || []).filter(x => x !== '' && x !== null && x !== undefined);
+      if (vals.length) {
+        if (isEmerg) {
+          muestrasHtml = `<div class="muestras-cell">Seg 1: ${vals[0]||'—'} · Seg 2: ${vals[1]||'—'} plantas</div>`;
+        } else {
+          muestrasHtml = `<div class="muestras-cell">Muestras: ${vals.join(' · ')}</div>`;
+        }
+      }
+      const prom = vm.promedio !== undefined && vm.promedio !== null ? vm.promedio : null;
+      if (prom !== null) {
+        valorMostrado = isEmerg ? `<span class="prom-val">${prom}%</span>` : `<span class="prom-val">${prom}</span>`;
+      } else if (valOficial !== null) {
+        valorMostrado = `<span class="prom-val">${valOficial}${isEmerg?'%':''}</span>`;
+      }
+    } else if (valOficial !== null) {
+      // Categórica u otro
+      valorMostrado = `<span class="prom-val">${valOficial}</span>`;
+    }
+    const displayVal = valorMostrado || '<span style="color:#aaa;font-style:italic;">Sin datos</span>';
     return `<tr>
-      <td><strong>${v.nombre}</strong></td>
+      <td><strong>${nm}</strong></td>
       <td style="text-align:center;">${v.unidad||'—'}</td>
-      <td>${muestras || val}</td>
+      <td>${displayVal}${muestrasHtml}</td>
     </tr>`;
   }).join('');
 
@@ -7222,53 +8189,77 @@ function imprimirEvaluacionIndividual(protoId, evalKey, parcKey) {
 <title>Evaluación — ${evalKey}</title>
 <style>${_pdfStyles()}</style></head><body>
 <div class="no-print">
-  <button onclick="window.print()" style="background:#fff;color:#1a5c2e;border:none;border-radius:6px;padding:8px 20px;font-weight:700;font-size:13px;cursor:pointer;">🖨️ Imprimir / Guardar PDF</button>
-  <span style="color:#fff;font-size:12px;">Evaluación individual · ${trat.label||'T'+(ti+1)} · Bloque ${bloqueN}</span>
+  <button onclick="window.print()">🖨️ Imprimir / Guardar PDF</button>
+  <span>Ficha de Evaluación · ${trat.label||'T'+(ti+1)} · Bloque ${bloqueN} · ${p.codigo||p.id}</span>
 </div>
 <div class="page">
   <div class="hdr">
     <div class="hdr-logo">
-      <div style="font-size:28pt;line-height:1;">🌿</div>
-      <div class="org">Greenfield CoE</div>
+      <div class="ic">🌿</div>
+      <div class="org">Greenfield</div>
       <div class="sub">Center of Excellence</div>
     </div>
     <div class="hdr-center">
-      <div class="doc-title">Ficha de Evaluación</div>
-      <div style="font-size:9pt;color:#555;">Center: ${centerNombre} · Campaña: ${p.camp||'—'}</div>
+      <div class="doc-type">Ficha de Evaluación Individual</div>
+      <div class="doc-title">${p.nombre}</div>
+      <div class="doc-meta">📍 ${centerNombre} &nbsp;·&nbsp; Campaña: ${p.camp||'—'} &nbsp;·&nbsp; 👤 ${datos.tecnico||p.tecnico||'—'}</div>
     </div>
     <div class="hdr-right">
-      <strong>${p.codigo||p.id}</strong>
-      Fecha imp.: ${fechaHoy}
+      <div class="code">${p.codigo||p.id}</div>
+      <div class="date">${fechaHoy}</div>
+      <div style="margin-top:6px;"><span class="badge ${done?'done':'pend'}">${done?'✓ Evaluada':'⏳ Pendiente'}</span></div>
     </div>
   </div>
   <div class="proto-band">
     <h2>${p.nombre}</h2>
-    <div class="sub">Bloque ${bloqueN} · Tratamiento: ${trat.label||'T'+(ti+1)} — ${trat.nombre||''} · ${bucket.modo||''} ${bucket.valor||''} días</div>
+    <div class="sub">Bloque ${bloqueN} · Tratamiento: ${trat.label||'T'+(ti+1)} — ${trat.nombre||''} · Momento: ${bucket.modo||''} ${bucket.valor||''} DDS</div>
+    <div class="chips" style="margin-top:6px;">
+      <span class="chip">📦 Bloque ${bloqueN}</span>
+      <span class="chip">🧪 ${trat.label||'T'+(ti+1)} — ${trat.nombre||''}</span>
+      <span class="chip">⏱ ${bucket.modo||''} ${bucket.valor||''} días</span>
+      ${trat.dosis ? '<span class="chip">💧 '+trat.dosis+' '+(trat.unidadDosis||'')+'</span>' : ''}
+    </div>
   </div>
   <div class="sec">
     <div class="info-grid">
       <div class="info-cell"><div class="lbl">Bloque</div><div class="val">${bloqueN}</div></div>
-      <div class="info-cell"><div class="lbl">Tratamiento</div><div class="val">${trat.label||'T'+(ti+1)} — ${trat.nombre||'—'}</div></div>
-      <div class="info-cell"><div class="lbl">Ingrediente activo</div><div class="val">${trat.ia||'—'}</div></div>
-      <div class="info-cell"><div class="lbl">Dosis aplicada</div><div class="val">${trat.dosis||'—'} ${trat.unidadDosis||''}</div></div>
+      <div class="info-cell"><div class="lbl">Tratamiento</div><div class="val">${trat.label||'T'+(ti+1)}</div></div>
+      <div class="info-cell"><div class="lbl">Ing. activo</div><div class="val" style="font-size:9.5pt;">${trat.ia||'—'}</div></div>
+      <div class="info-cell"><div class="lbl">Dosis</div><div class="val">${trat.dosis||'—'} ${trat.unidadDosis||''}</div></div>
       <div class="info-cell"><div class="lbl">Fecha evaluación</div><div class="val">${datos.fecha||'—'}</div></div>
-      <div class="info-cell"><div class="lbl">Técnico evaluador</div><div class="val">${datos.tecnico||'—'}</div></div>
-    </div>
-    <div style="margin-top:6pt;padding:6pt 8pt;background:#f0f7f2;border-left:3pt solid #1a5c2e;font-size:10pt;">
-      <strong>Estado:</strong> <span class="badge ${done?'done':'pend'}">${done?'✓ Evaluación registrada':'⏳ Pendiente de evaluación'}</span>
+      <div class="info-cell"><div class="lbl">Técnico</div><div class="val">${datos.tecnico||'—'}</div></div>
     </div>
   </div>
   <div class="sec">
-    <div class="sec-title">Datos de evaluación — ${bucket.modo||''} ${bucket.valor||''} días</div>
+    <div class="sec-title">
+      <div class="sn">📋</div>
+      <span class="label">Datos registrados</span>
+      <span class="sub-label">— ${bucket.modo||''} ${bucket.valor||''} DDS</span>
+    </div>
     <table>
-      <thead><tr><th>Variable</th><th style="text-align:center;">Unidad</th><th>Valor(es) registrado(s)</th></tr></thead>
-      <tbody>${varFilas||'<tr><td colspan="3" style="color:#888;font-style:italic;">Sin datos registrados.</td></tr>'}</tbody>
+      <thead><tr><th>Variable</th><th class="ctr">Unidad</th><th>Valor registrado</th></tr></thead>
+      <tbody>${varFilas||'<tr><td colspan="3" style="color:#888;font-style:italic;padding:10pt;">Sin datos registrados para esta evaluación.</td></tr>'}</tbody>
     </table>
-    ${datos.obs ? `<div style="margin-top:8pt;padding:6pt 8pt;background:#f9f9f9;border:0.5pt solid #bbb;"><strong>Observaciones de campo:</strong> ${datos.obs}</div>` : ''}
+    ${datos.obs ? '<div style="margin-top:8pt;padding:7pt 10pt;background:#f0f7f2;border-left:3pt solid #0f4c2a;border-radius:0 4px 4px 0;font-size:10pt;"><strong style=\'color:#0f4c2a;\'>Observaciones:</strong> '+datos.obs+'</div>' : ''}
   </div>
-  <div class="footer-legal">Greenfield Center of Excellence · Evaluación registrada en el Sistema de Gestión de Ensayos · ${fechaHoy}</div>
+  <div class="footer-legal">
+    <span>Greenfield Center of Excellence · Sistema de Gestión de Ensayos · ${fechaHoy}</span>
+    <span>${p.codigo||p.id} · Bloque ${bloqueN} · ${trat.label||'T'+(ti+1)} · Confidencial</span>
+  </div>
 </div></body></html>`);
   win.document.close();
+}
+
+// Auto-cálculo semillas por metro lineal
+function _calcSemMetro() {
+  const densidad = parseFloat(document.getElementById('pf-densidad')?.value) || 0;
+  const dist     = parseFloat(document.getElementById('pf-dist-surcos')?.value) || 0;
+  const inp      = document.getElementById('pf-sem-metro');
+  if (!inp) return;
+  if (inp.dataset.manualEdit === '1') return; // respetar edición manual
+  if (densidad > 0 && dist > 0) {
+    inp.value = (densidad / (10000 / (dist / 100))).toFixed(1);
+  }
 }
 
 // ===================== GUARDAR PROTOCOLO =====================
@@ -7317,20 +8308,77 @@ function _recolectarFormProto() {
     const row = document.getElementById('vpr-'+vid);
     const modoSel = row?.querySelector('select');
     const modo = modoSel?.value || 'dds';
-    const valInput = row?.querySelector('#vpf-'+vid+' input');
-    const valor = valInput?.value || '90';
-    const tecSel = row?.querySelector('#ev-filter-tec');
-    const tec = tecSel?.value || '';
-    const recSel = row?.querySelectorAll('select')[2];
-    const recordatorio = recSel?.value || '2 días antes';
-    vars.push({ id: vid, nombre: varDef.nombre, unidad: varDef.unidad, tipo: varDef.tipo, modo, valor, tec, recordatorio });
+    let valor;
+    if (modo === 'estadio') {
+      valor = document.getElementById('vpes-'+vid)?.value || '';
+    } else {
+      valor = row?.querySelector('#vpf-'+vid+' input')?.value || '90';
+    }
+    const tec = document.getElementById('var-tec-'+vid)?.value || '';
+    const recordatorio = document.getElementById('var-rec-'+vid)?.value || '2 días antes';
+    const formula = (document.getElementById('var-formula-'+vid)?.value || '').trim();
+    vars.push({ id: vid, nombre: varDef.nombre, unidad: varDef.unidad, tipo: varDef.tipo, escala: varDef.escala||[], modo, valor, tec, recordatorio, ...(formula ? {formula} : {}) });
   });
+
+  // Manejo agronómico — fertilización de base
+  const fertilizacion = [];
+  document.querySelectorAll('#tabla-fertilizacion tr').forEach(tr => {
+    const nombre_p = tr.querySelector('.fert-nombre')?.value?.trim();
+    if (!nombre_p) return;
+    fertilizacion.push({
+      prodId:    tr.querySelector('.fert-nombre')?.dataset?.prodId || '',
+      nombre:    nombre_p,
+      ia:        tr.querySelector('.fert-ia')?.value || '',
+      conc:      tr.querySelector('.fert-conc')?.value || '',
+      dosis:     tr.querySelector('.fert-dosis')?.value || '',
+      unidadDosis: tr.querySelector('.fert-unidad-dosis')?.value || '',
+      momento:   tr.querySelector('.fert-momento')?.value || '',
+      metodo:    tr.querySelector('.fert-metodo')?.value || '',
+      costo:     tr.querySelector('.fert-costo')?.value || '',
+    });
+  });
+
+  // Manejo agronómico — fitoprotección
+  const fitoproteccion = [];
+  document.querySelectorAll('#tabla-fito tr').forEach(tr => {
+    const nombre_p = tr.querySelector('.fito-nombre')?.value?.trim();
+    if (!nombre_p) return;
+    fitoproteccion.push({
+      prodId:  tr.querySelector('.fito-nombre')?.dataset?.prodId || '',
+      nombre:  nombre_p,
+      ia:      tr.querySelector('.fito-ia')?.value || '',
+      conc:    tr.querySelector('.fito-conc')?.value || '',
+      dosis:   tr.querySelector('.fito-dosis')?.value || '',
+      momento: tr.querySelector('.fito-momento')?.value || '',
+      metodo:  tr.querySelector('.fito-metodo')?.value || '',
+      costo:   tr.querySelector('.fito-costo')?.value || '',
+    });
+  });
+
+  // Historial y condiciones
+  const manejo = {
+    antecesor:  document.getElementById('pf-antecesor')?.value?.trim() || '',
+    labranza:   document.getElementById('pf-labranza')?.value || '',
+    densidad:   document.getElementById('pf-densidad')?.value || '',
+    volumen:    document.getElementById('pf-volumen')?.value || '',
+    obsManejo:  document.getElementById('pf-obs-manejo')?.value?.trim() || '',
+    obsCrono:   document.getElementById('pf-obs-crono')?.value?.trim() || '',
+    diaCampo:   document.getElementById('pf-dia-campo')?.value || '',
+    informe:    document.getElementById('pf-informe')?.value || '',
+  };
 
   const parcTotal = trats.length * reps;
   const editId0   = protoFormData?.id || null;
   const codigo    = generarCodigoEnsayo(center, tipo, campActual, editId0);
 
-  return { camp, nombre, tipo, cultivo, variedad, fecha, superficie, reps, suelo, objetivo, center, tecnico, trats, vars, parcTotal, codigo };
+  const densidad   = parseFloat(document.getElementById('pf-densidad')?.value) || 0;
+  const distSurcos = parseFloat(document.getElementById('pf-dist-surcos')?.value) || 0;
+  const semMetroManual = parseFloat(document.getElementById('pf-sem-metro')?.value) || 0;
+  // Preferir valor manual; si no, calcular desde densidad y distancia
+  const semillas_por_metro = semMetroManual || (densidad > 0 && distSurcos > 0 ? +(densidad / (10000 / (distSurcos / 100))).toFixed(2) : 0);
+  const superficieUE = parseFloat(document.getElementById('pf-superf-ue')?.value) || 0;
+
+  return { camp, nombre, tipo, cultivo, variedad, fecha, superficie, reps, suelo, objetivo, center, tecnico, trats, vars, parcTotal, codigo, fertilizacion, fitoproteccion, manejo, densidad, distSurcos, semillas_por_metro, superficieUE };
 }
 
 function _persistirProto(proto) {
@@ -7358,6 +8406,10 @@ function guardarBorrador() {
     suelo: f.suelo, objetivo: f.objetivo, center: f.center,
     trats: f.trats, vars: f.vars,
     parcTotal: f.parcTotal,
+    fertilizacion: f.fertilizacion,
+    fitoproteccion: f.fitoproteccion,
+    manejo: f.manejo,
+    densidad: f.densidad, distSurcos: f.distSurcos, semillas_por_metro: f.semillas_por_metro, superficieUE: f.superficieUE,
     parcDone: 0, pct: 0,
     estado: 'borrador',
     creadoPor: currentUser?.nombre || '',
@@ -7388,6 +8440,10 @@ function submitProto() {
     suelo: f.suelo, objetivo: f.objetivo, center: f.center,
     trats: f.trats, vars: f.vars,
     parcTotal: f.parcTotal,
+    fertilizacion: f.fertilizacion,
+    fitoproteccion: f.fitoproteccion,
+    manejo: f.manejo,
+    densidad: f.densidad, distSurcos: f.distSurcos, semillas_por_metro: f.semillas_por_metro, superficieUE: f.superficieUE,
     parcDone: 0, pct: 0,
     estado: 'pendiente',
     creadoPor: currentUser?.nombre || '',
@@ -8057,9 +9113,124 @@ function renderVisionGlobal() {
   `;
 }
 
-// ===================== PERSISTENCIA localStorage =====================
+// ===================== PERSISTENCIA localStorage + Supabase =====================
 const LS_KEY = 'gf_trials_v1';
+const SB_URL = 'https://jidhydrtanhmbaethohv.supabase.co';
+const SB_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImppZGh5ZHJ0YW5obWJhZXRob2h2Iiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTQ3ODgyMTgsImV4cCI6MjExMDM2NDIxOH0.pwwpjY_yzLo_ts9CNZ22txDlHH7FV_v1O13cEeWnHU0';
 
+// ── Supabase helpers ──────────────────────────────────────────────────────────
+async function sbUpsert(table, data) {
+  try {
+    const r = await fetch(`${SB_URL}/rest/v1/${table}`, {
+      method: 'POST',
+      headers: {
+        'apikey': SB_KEY,
+        'Authorization': 'Bearer ' + SB_KEY,
+        'Content-Type': 'application/json',
+        'Prefer': 'resolution=merge-duplicates',
+      },
+      body: JSON.stringify(data),
+    });
+    if (!r.ok) console.warn(`sbUpsert ${table} error:`, await r.text());
+  } catch(e) { console.warn('sbUpsert error:', e); }
+}
+
+async function sbSelect(table, filter) {
+  try {
+    const qs = filter ? '?' + filter : '';
+    const r = await fetch(`${SB_URL}/rest/v1/${table}${qs}`, {
+      headers: {
+        'apikey': SB_KEY,
+        'Authorization': 'Bearer ' + SB_KEY,
+      },
+    });
+    if (!r.ok) return null;
+    return await r.json();
+  } catch(e) { console.warn('sbSelect error:', e); return null; }
+}
+
+// ── Sincronizar con Supabase (async, no bloquea UI) ──────────────────────────
+async function sincronizarSupabase(data) {
+  try {
+    // protocolos
+    const protosRows = (data.PROTOS||[]).map(p => ({ id: p.id, data: p, updated_at: new Date().toISOString() }));
+    if (protosRows.length > 0) await sbUpsert('protocolos', protosRows);
+
+    // catalogo
+    const catRows = (data.CATALOGO||[]).map(p => ({ id: p.id||p.nombre, data: p, updated_at: new Date().toISOString() }));
+    if (catRows.length > 0) await sbUpsert('catalogo', catRows);
+
+    // eval_state — una fila por clave
+    const esRows = Object.entries(data.EVAL_STATE||{}).map(([k,v]) => ({
+      eval_key: k, proto_id: k.split('-')[0]||'unknown', done: !!v, updated_at: new Date().toISOString()
+    }));
+    if (esRows.length > 0) await sbUpsert('eval_state', esRows);
+
+    // parc_data — una fila por clave
+    const pdRows = Object.entries(data.PARC_DATA||{}).map(([k,v]) => ({
+      eval_key: k, proto_id: k.split('-')[0]||'unknown', data: v, updated_at: new Date().toISOString()
+    }));
+    if (pdRows.length > 0) await sbUpsert('parc_data', pdRows);
+
+    // bloques_proto (BLOQUES_SEED)
+    const bsRows = Object.entries(data.BLOQUES_SEED||{}).map(([pid,bl]) => ({
+      proto_id: pid, bloques: bl, updated_at: new Date().toISOString()
+    }));
+    if (bsRows.length > 0) await sbUpsert('bloques_proto', bsRows);
+
+  } catch(e) { console.warn('Error sincronizando con Supabase:', e); }
+}
+
+// ── Cargar desde Supabase ─────────────────────────────────────────────────────
+async function cargarDesdeSupabase() {
+  try {
+    const [protos, catalogo, evalState, parcData, bloquesSeed] = await Promise.all([
+      sbSelect('protocolos', 'select=id,data'),
+      sbSelect('catalogo', 'select=id,data'),
+      sbSelect('eval_state', 'select=eval_key,done'),
+      sbSelect('parc_data', 'select=eval_key,data'),
+      sbSelect('bloques_proto', 'select=proto_id,bloques'),
+    ]);
+
+    let loaded = false;
+
+    if (protos && protos.length > 0) {
+      PROTOS.splice(0, Infinity, ...protos.map(r => ({
+        ...r.data,
+        trats: (r.data.trats||[]).map((t,i) => ({
+          ...t,
+          label: (t.label === 'TC' ? 'T1' : t.label) || t.id || 'T'+(i+1),
+          id:    (t.id    === 'TC' ? 'T1' : t.id)    || 'T'+(i+1),
+        }))
+      })));
+      loaded = true;
+    }
+
+    if (catalogo && catalogo.length > 0) {
+      CATALOGO.splice(0, Infinity, ...catalogo.map(r => r.data));
+      loaded = true;
+    }
+
+    if (evalState && evalState.length > 0) {
+      evalState.forEach(r => { EVAL_STATE[r.eval_key] = r.done; });
+      loaded = true;
+    }
+
+    if (parcData && parcData.length > 0) {
+      parcData.forEach(r => { PARC_DATA[r.eval_key] = r.data; });
+      loaded = true;
+    }
+
+    if (bloquesSeed && bloquesSeed.length > 0) {
+      bloquesSeed.forEach(r => { BLOQUES_SEED[r.proto_id] = r.bloques; });
+      loaded = true;
+    }
+
+    return loaded;
+  } catch(e) { console.warn('Error cargando desde Supabase:', e); return false; }
+}
+
+let _sbSyncTimer = null;
 function guardarDatos() {
   try {
     const data = {
@@ -8079,7 +9250,10 @@ function guardarDatos() {
       APLICACIONES: {...APLICACIONES},
     };
     localStorage.setItem(LS_KEY, JSON.stringify(data));
-  } catch(e) { console.warn('No se pudo guardar:', e); }
+    // Sincronizar con Supabase con debounce de 2s para no saturar
+    if (_sbSyncTimer) clearTimeout(_sbSyncTimer);
+    _sbSyncTimer = setTimeout(() => sincronizarSupabase(data), 2000);
+  } catch(e) { console.error('No se pudo guardar:', e); toast('⚠ Error al guardar: ' + e.message); }
 }
 
 function cargarDatos() {
@@ -8132,6 +9306,26 @@ function cargarDatos() {
     if (data.campActual)      campActual = data.campActual;
     return true;
   } catch(e) { console.warn('No se pudo cargar datos guardados:', e); return false; }
+}
+
+// ── Recalcula parcDone / pct / momentosDone / momentosTotal para TODOS los protos
+// Usar EVAL_STATE_PROG (fuente correcta). Llamar tras cargarDatos() y tras guardar.
+function recalcProtoStats() {
+  PROTOS.forEach(p => {
+    const buckets   = getDDSBuckets(p);
+    const bKeys     = Object.keys(buckets);
+    const bloques   = getBloques(p);
+    const totalUEs  = bloques.length * p.trats.length;
+    const totalMom  = bKeys.length * totalUEs;
+    const doneKeys  = Object.keys(EVAL_STATE_PROG).filter(k => k.startsWith(p.id+'-') && EVAL_STATE_PROG[k]);
+    const doneMom   = doneKeys.length;
+    const uesConDatos = new Set(doneKeys.map(k => { const pts=k.split('-'); return pts[1]+'-'+pts[2]; }));
+    p.parcDone      = uesConDatos.size;
+    p.parcTotal     = totalUEs;
+    p.momentosDone  = doneMom;
+    p.momentosTotal = totalMom;
+    p.pct           = totalMom > 0 ? Math.round(doneMom / totalMom * 100) : 0;
+  });
 }
 
 function borrarTodosDatos() {
@@ -8195,9 +9389,208 @@ const _autoSaveFns = ['saveCamp','saveUser','saveCultivo','saveMedida','saveTipo
   'saveVarEdit','updateCenter'];
 // Se llama manualmente en cada mutación crítica — ver llamadas a guardarDatos() abajo
 
+// ===================== DATOS DEMO =====================
+// Se inyectan solo si no hay datos guardados (localStorage vacío).
+// Modelan un ensayo real de Golpes de Herbicida en Soya — San Ignacio 2026.
+function inyectarDemoSiVacio() {
+  const PID = 'demoherbsji001';
+  // Limpiar versiones viejas del demo (IDs anteriores con guiones)
+  ['demo-herb-sji-001'].forEach(oldId => {
+    const idx = PROTOS.findIndex(p => p.id === oldId);
+    if (idx >= 0) PROTOS.splice(idx, 1);
+  });
+  if (PROTOS.find(p => p.id === PID)) return; // ya fue inyectado
+  const CAMP = 'ver2026';
+
+  // ── Tratamientos (11) ────────────────────────────────────────────────────
+  const trats = [
+    { id:'T1',  label:'T1',  nombre:'Testigo sin aplicación' },
+    { id:'T2',  label:'T2',  nombre:'Glifosato 4 L/ha' },
+    { id:'T3',  label:'T3',  nombre:'Glifosato 6 L/ha' },
+    { id:'T4',  label:'T4',  nombre:'Glifosato + Coadyuvante' },
+    { id:'T5',  label:'T5',  nombre:'Paraquat 2 L/ha' },
+    { id:'T6',  label:'T6',  nombre:'Paraquat 3 L/ha' },
+    { id:'T7',  label:'T7',  nombre:'Paraquat + Coadyuvante' },
+    { id:'T8',  label:'T8',  nombre:'Mezcla Glifosato+Paraquat' },
+    { id:'T9',  label:'T9',  nombre:'Dicamba 0.3 L/ha' },
+    { id:'T10', label:'T10', nombre:'Dicamba 0.5 L/ha' },
+    { id:'T11', label:'T11', nombre:'Herbicida comercial testigo' },
+  ];
+
+  // ── Variables (5) ────────────────────────────────────────────────────────
+  const vars = [
+    // DDS 7: control de malezas y fitotoxicidad
+    { id:1, nombre:'Control de Malezas', unidad:'%', tipo:'Porcentaje', escala:[], modo:'DDS', valor:'7', tec:'Juan Méndez', recordatorio:'2 días antes' },
+    { id:2, nombre:'Fitotoxicidad',      unidad:'%', tipo:'Porcentaje', escala:[], modo:'DDS', valor:'7', tec:'Juan Méndez', recordatorio:'2 días antes' },
+    // DDS 14: segunda evaluación de control
+    { id:3, nombre:'Control de Malezas', unidad:'%', tipo:'Porcentaje', escala:[], modo:'DDS', valor:'14', tec:'Ana López', recordatorio:'2 días antes' },
+    { id:4, nombre:'Fitotoxicidad',      unidad:'%', tipo:'Porcentaje', escala:[], modo:'DDS', valor:'14', tec:'Ana López', recordatorio:'2 días antes' },
+    // Cosecha: rendimiento
+    { id:5, nombre:'Rendimiento',        unidad:'kg/ha', tipo:'Rendimiento (kg/ha)', escala:[], modo:'DDS', valor:'90', tec:'Juan Méndez', recordatorio:'1 semana antes' },
+  ];
+
+  // ── Protocolo ────────────────────────────────────────────────────────────
+  const proto = {
+    id: PID, camp: CAMP,
+    nombre: 'Golpes de Herbicida en Soya — San Ignacio',
+    tipo: 'bio', cultivo: 'Soya', variedad: 'DM 6.8i',
+    fecha: '2026-11-01', superficie: 0.5, reps: 4,
+    suelo: 'Franco arcilloso', objetivo: 'Evaluar eficacia de herbicidas de postemergencia en el control de malezas de hoja ancha en soya',
+    center: 'c-sji', tecnico: 'Juan Méndez',
+    trats, vars,
+    parcTotal: trats.length * 4,
+    densidad: 280000, distSurcos: 45, semillas_por_metro: 12.6,
+    superficieUE: 15.6,
+    fertilizacion: [], fitoproteccion: [], manejo: {},
+    parcDone: 0, pct: 0,
+    estado: 'activo',
+    creadoPor: 'Juan Méndez', creadoEn: '2026-11-01',
+    codigo: 'GF-BIO-VER26-001',
+  };
+
+  // ── Centro demo ──────────────────────────────────────────────────────────
+  const centerDemo = { id:'c-sji', nombre:'San Ignacio', ubicacion:'San Ignacio de Velasco', activo:true };
+
+  // ── Generar datos de evaluación para todas las parcelas ──────────────────
+  // 4 bloques × 11 tratamientos = 44 UEs por momento de evaluación
+  // Momento 1: DDS_7 (Control Malezas + Fitotox)
+  // Momento 2: DDS_14 (Control Malezas + Fitotox)
+  // Momento 3: DDS_90 (Rendimiento)
+  // Patrón base de control de malezas por tratamiento (realista, T1=testigo bajo)
+  const controlBase7  = [12, 78, 85, 88, 72, 80, 84, 86, 65, 75, 82]; // % control DDS7
+  const controlBase14 = [18, 90, 95, 97, 85, 92, 94, 96, 80, 88, 93]; // % control DDS14
+  const fitotoxBase7  = [ 0,  2,  4,  3,  3,  5,  4,  4,  2,  3,  2]; // % fitotox DDS7
+  const fitotoxBase14 = [ 0,  3,  5,  4,  4,  6,  5,  5,  3,  4,  3]; // % fitotox DDS14
+  // Rendimiento base por tratamiento (kg/ha, T1=testigo)
+  const rendBase = [2180, 3240, 3450, 3520, 3010, 3280, 3350, 3480, 3120, 3290, 3200];
+
+  const evalStateProg = {};
+  const parcData = {};
+
+  // Nombres de bloque fijos (I..IV) con orden secuencial de trats (0..10).
+  // Forzamos BLOQUES_PROTO con este mismo layout para que getBloques() y
+  // getAnovaDataForVar() lean exactamente las mismas claves que guardamos.
+  const BL_NOMBRES = ['I','II','III','IV'];
+  const orden      = trats.map((_,i) => i); // [0,1,2,...,10]
+  const bloques    = BL_NOMBRES.map(n => ({ n, o: orden }));
+  // Registrar en caché para que getBloques(proto) devuelva lo mismo
+  if (typeof BLOQUES_PROTO !== 'undefined') BLOQUES_PROTO[PID] = bloques;
+
+  const ddsKeys = ['DDS_7', 'DDS_14', 'DDS_90']; // modo_valor
+
+  // Variación aleatoria reproducible (sin Math.random para que sea determinista)
+  function vary(base, ti, bi, scale) {
+    const seed = (ti * 7 + bi * 13) % 17;
+    const delta = ((seed - 8) / 8) * scale;
+    return Math.round(base + delta);
+  }
+
+  bloques.forEach((bl, bi) => {
+    bl.o.forEach((ti) => {
+      // parcKey = bloque-ti (sin protoId — así lo lee PARC_DATA en la app)
+      const parcKey = `${bl.n}-${ti}`;
+
+      // ── DDS 7 ──────────────────────────────────────────────────────────
+      const eKey7 = `${PID}-${bl.n}-${ti}-DDS_7`;
+      evalStateProg[eKey7] = true;
+      const ctrl7 = Math.min(100, Math.max(0, vary(controlBase7[ti], ti, bi, 6)));
+      const fito7 = Math.min(20,  Math.max(0, vary(fitotoxBase7[ti], ti, bi, 1)));
+      if (!parcData[parcKey]) parcData[parcKey] = { muestras:{} };
+      Object.assign(parcData[parcKey], {
+        fecha: '2026-11-08', tecnico: 'Juan Méndez', obs: '',
+        'Control de Malezas__fecha': '2026-11-08',
+        'Fitotoxicidad__fecha':      '2026-11-08',
+        'Control de Malezas': ctrl7,
+        'Fitotoxicidad':      fito7,
+      });
+      parcData[parcKey].muestras['Control de Malezas'] = { valores:[ctrl7-2,ctrl7+1,ctrl7-1,ctrl7+2,ctrl7], promedio:ctrl7 };
+      parcData[parcKey].muestras['Fitotoxicidad']      = { valores:[fito7,fito7+1,fito7,fito7-1,fito7],     promedio:fito7 };
+      // También guardar en evalKey (para compatibilidad con renderNivel3 que lee PARC_DATA[evalKey])
+      parcData[eKey7] = JSON.parse(JSON.stringify(parcData[parcKey]));
+
+      // ── DDS 14 ─────────────────────────────────────────────────────────
+      const eKey14 = `${PID}-${bl.n}-${ti}-DDS_14`;
+      evalStateProg[eKey14] = true;
+      const ctrl14 = Math.min(100, Math.max(0, vary(controlBase14[ti], ti, bi, 5)));
+      const fito14 = Math.min(20,  Math.max(0, vary(fitotoxBase14[ti], ti, bi, 1)));
+      const pd14 = {
+        fecha: '2026-11-15', tecnico: 'Ana López', obs: '',
+        'Control de Malezas__fecha': '2026-11-15',
+        'Fitotoxicidad__fecha':      '2026-11-15',
+        'Control de Malezas': ctrl14,
+        'Fitotoxicidad':      fito14,
+        muestras: {
+          'Control de Malezas': { valores:[ctrl14-1,ctrl14+2,ctrl14-2,ctrl14+1,ctrl14], promedio:ctrl14 },
+          'Fitotoxicidad':      { valores:[fito14,fito14+1,fito14-1,fito14,fito14+1],   promedio:fito14 },
+        }
+      };
+      parcData[eKey14] = pd14;
+
+      // ── DDS 90 (Rendimiento) ────────────────────────────────────────────
+      const eKey90 = `${PID}-${bl.n}-${ti}-DDS_90`;
+      evalStateProg[eKey90] = true;
+      const pesoBruto = vary(rendBase[ti] * proto.superficieUE / 10000 * 1000, ti, bi, 80);
+      const humedad   = vary(18, ti, bi, 2);
+      const pesoCorr  = pesoBruto * (100 - humedad) / 87;
+      const kgHa      = Math.round(pesoCorr / proto.superficieUE * 10000);
+      parcData[eKey90] = {
+        fecha: '2027-02-10', tecnico: 'Juan Méndez', obs: '',
+        'Rendimiento__fecha': '2027-02-10',
+        'Rendimiento': kgHa,
+        'Rendimiento__rend': { pesoBruto, humedad, rendKgHa: kgHa },
+        muestras: { 'Rendimiento': { valores:[], promedio:kgHa } }
+      };
+    });
+  });
+
+  // ── Calcular rendimientos promedio por tratamiento (para buildInformeHTML) ──
+  proto.rendimientos = rendBase.map((base, ti) => {
+    const vals = bloques.map((bl, bi) => {
+      const pb = vary(base * proto.superficieUE / 10000 * 1000, ti, bi, 80);
+      const hm = vary(18, ti, bi, 2);
+      const pc = pb * (100 - hm) / 87;
+      return Math.round(pc / proto.superficieUE * 10000);
+    });
+    return Math.round(vals.reduce((a, b) => a + b, 0) / vals.length);
+  });
+
+  // ── Inyectar en variables globales ───────────────────────────────────────
+  if (!CENTERS_DATA.find(c => c.id === 'c-sji')) CENTERS_DATA.push(centerDemo);
+  PROTOS.push(proto);
+  Object.assign(EVAL_STATE_PROG, evalStateProg);
+  Object.assign(PARC_DATA, parcData);
+  // Fijar diseño de bloques en caché para que getBloques() y getAnovaDataForVar()
+  // siempre usen los mismos nombres/orden que los datos generados arriba
+  if (typeof BLOQUES_PROTO !== 'undefined') BLOQUES_PROTO[PID] = bloques;
+
+  // Asegurar campaña
+  if (!CAMPS[CAMP]) CAMPS[CAMP] = { id:CAMP, nombre:'Verano 2026/27', activo:true };
+
+  recalcProtoStats();
+  guardarDatos();
+  console.log('[DEMO] Datos de ensayo demo inyectados:', Object.keys(evalStateProg).length, 'evaluaciones');
+}
+
 // ===================== INIT =====================
 injectTiposCSS();
 const _hayDatos = cargarDatos(); // Cargar datos guardados ANTES de renderizar
+
+// ── Arranque async: cargar desde Supabase si hay conexión ──────────────────
+async function initApp() {
+  try {
+    const sbLoaded = await cargarDesdeSupabase();
+    if (sbLoaded) {
+      recalcProtoStats();
+      if (typeof renderProtocolos === 'function') renderProtocolos();
+      if (typeof renderCatalogo   === 'function') renderCatalogo();
+      if (typeof updateDashboard  === 'function') updateDashboard();
+      console.log('✓ Datos cargados desde Supabase');
+    }
+  } catch(e) { console.warn('initApp Supabase error:', e); }
+}
+
+inyectarDemoSiVacio();           // Inyectar demo solo si no hay datos reales
+recalcProtoStats();     // Recalcular métricas de avance desde EVAL_STATE_PROG
 refreshRolesDef();      // Inicializar ROLES_DEF desde ROLES_DATA
 initPermisosState();    // Inicializar estado de permisos dinámicos
 refreshCampSelect();
@@ -8220,6 +9613,9 @@ setTimeout(() => {
     }
   }
 }, 300);
+
+// Cargar desde Supabase en background (no bloquea la UI)
+initApp();
 </script>
 </body>
 </html>
