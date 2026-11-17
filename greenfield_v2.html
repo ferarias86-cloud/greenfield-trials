@@ -709,7 +709,7 @@ textarea.fi{resize:vertical;min-height:65px;}
       <input type="hidden" id="bit-proto-id">
 
       <!-- TIPO DE REGISTRO -->
-      <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px;margin-bottom:14px;">
+      <div style="display:grid;grid-template-columns:1fr 1fr 1fr;gap:8px;margin-bottom:14px;">
         <div id="bit-tipo-trat" onclick="setBitTipo('tratamiento')"
           style="border:2px solid var(--gb);border-radius:9px;padding:12px;cursor:pointer;text-align:center;transition:all 0.15s;">
           <div style="font-size:18px;margin-bottom:4px;">🧪</div>
@@ -722,6 +722,20 @@ textarea.fi{resize:vertical;min-height:65px;}
           <div style="font-size:12px;font-weight:700;color:var(--gd);">Manejo preventivo</div>
           <div style="font-size:10px;color:var(--tl);margin-top:2px;">Herbicida, fungicida, insecticida…</div>
         </div>
+        <div id="bit-tipo-siembra" onclick="setBitTipo('siembra')"
+          style="border:2px solid var(--gb);border-radius:9px;padding:12px;cursor:pointer;text-align:center;transition:all 0.15s;">
+          <div style="font-size:18px;margin-bottom:4px;">🌱</div>
+          <div style="font-size:12px;font-weight:700;color:var(--gd);">Fecha de siembra</div>
+          <div style="font-size:10px;color:var(--tl);margin-top:2px;">Registrar fecha real de siembra</div>
+        </div>
+      </div>
+
+      <!-- SECCIÓN SIEMBRA REAL -->
+      <div id="bit-sec-siembra" style="display:none;margin-bottom:10px;">
+        <div id="bit-siembra-ya-registrada" style="display:none;background:#e8f5e9;border:1px solid #a5d6a7;border-radius:8px;padding:10px 14px;margin-bottom:10px;font-size:12px;color:#1b5e20;">
+          ✓ Ya hay una fecha de siembra real registrada para este protocolo. Podés actualizarla aquí.
+        </div>
+        <div id="bit-siembra-diff" style="display:none;background:#fff8e1;border:1px solid #ffe082;border-radius:8px;padding:10px 14px;margin-bottom:10px;font-size:12px;color:#795548;"></div>
       </div>
 
       <!-- SECCIÓN TRATAMIENTO (solo tipo evaluado) -->
@@ -1475,8 +1489,12 @@ function makeProtoRow(p) {
   row.onmouseleave = () => row.style.borderColor = 'var(--bd)';
 
   // Calcular estado de siembra y etapa del tratamiento
+  // Usa fechaSiembraReal si está disponible, si no cae en fecha planificada
   const _hoy = new Date(); _hoy.setHours(0,0,0,0);
-  const _fechaSiembra = p.fecha ? new Date(p.fecha + 'T00:00:00') : null;
+  const _fechaBaseStr = p.fechaSiembraReal || p.fecha || null;
+  const _fechaSiembra = _fechaBaseStr ? new Date(_fechaBaseStr + 'T00:00:00') : null;
+  const _fechaPlanStr = p.fecha || null;
+  const _usandoFechaReal = !!p.fechaSiembraReal;
   const _ddsHoy = _fechaSiembra ? Math.floor((_hoy - _fechaSiembra) / 86400000) : null;
   const _sembrado = _ddsHoy !== null && _ddsHoy >= 0;
   const _diasFaltanSiembra = _fechaSiembra && !_sembrado ? Math.abs(_ddsHoy) : null;
@@ -1500,14 +1518,24 @@ function makeProtoRow(p) {
     if (!_etapaChip) _etapaChip = `<span style="background:#e8f5e9;color:#2e7d32;border-radius:4px;padding:2px 7px;font-size:10px;font-weight:700;">🌱 DDS ${_ddsHoy}</span>`;
   }
 
-  // Chip de siembra
+  // Chip de siembra — usa fecha real si existe, si no la planificada
   let _siembraChip = '';
-  if (!p.fecha) {
+  if (!_fechaBaseStr) {
     _siembraChip = `<span style="background:#f5f5f5;color:#999;border-radius:4px;padding:2px 7px;font-size:10px;">📅 Sin fecha</span>`;
   } else if (!_sembrado) {
-    _siembraChip = `<span style="background:#fff3e0;color:#e65100;border-radius:4px;padding:2px 7px;font-size:10px;font-weight:600;">📅 Siembra en ${_diasFaltanSiembra}d · ${new Date(p.fecha+'T00:00:00').toLocaleDateString('es-BO',{day:'numeric',month:'short'})}</span>`;
+    _siembraChip = `<span style="background:#fff3e0;color:#e65100;border-radius:4px;padding:2px 7px;font-size:10px;font-weight:600;">📅 Siembra en ${_diasFaltanSiembra}d · ${new Date(_fechaBaseStr+'T00:00:00').toLocaleDateString('es-BO',{day:'numeric',month:'short'})}</span>`;
+  } else if (_usandoFechaReal) {
+    // Verificar si hay desfasaje con la planificada
+    let _desfasajeStr = '';
+    if (_fechaPlanStr && _fechaPlanStr !== p.fechaSiembraReal) {
+      const _planD = new Date(_fechaPlanStr+'T00:00:00');
+      const _realD = new Date(p.fechaSiembraReal+'T00:00:00');
+      const _diff = Math.round((_realD - _planD) / 86400000);
+      if (_diff !== 0) _desfasajeStr = `<span style="color:#e65100;font-size:9px;font-weight:700;"> ⚠${_diff>0?'+':''}${_diff}d</span>`;
+    }
+    _siembraChip = `<span style="background:#e8f5e9;color:#1b5e20;border-radius:4px;padding:2px 7px;font-size:10px;font-weight:600;">✓ Real ${new Date(p.fechaSiembraReal+'T00:00:00').toLocaleDateString('es-BO',{day:'numeric',month:'short'})}${_desfasajeStr}</span>`;
   } else {
-    _siembraChip = `<span style="background:#e8f5e9;color:#1b5e20;border-radius:4px;padding:2px 7px;font-size:10px;font-weight:600;">✓ Sembrado ${new Date(p.fecha+'T00:00:00').toLocaleDateString('es-BO',{day:'numeric',month:'short'})}</span>`;
+    _siembraChip = `<span style="background:#e8f5e9;color:#1b5e20;border-radius:4px;padding:2px 7px;font-size:10px;font-weight:600;">✓ Sembrado ${new Date(_fechaBaseStr+'T00:00:00').toLocaleDateString('es-BO',{day:'numeric',month:'short'})}</span>`;
   }
 
   row.innerHTML = `
@@ -3169,12 +3197,52 @@ function renderNivel1Proto(proto, container) {
         <div class="sh-t" style="font-size:16px;">📓 Bitácora de aplicaciones</div>
         <div class="sh-d">Qué se aplicó, cuándo, dosis y condiciones</div>
       </div>
-      <button class="btn bp" onclick="openBitacoraForm('${proto.id}')">➕ Registrar aplicación</button>
+      <button class="btn bp" onclick="openBitacoraForm('${proto.id}')">➕ Registrar actividad</button>
     </div>
+    ${renderBannerSiembra(proto)}
     <div id="bitacora-list-${proto.id}">${renderBitacoraList(proto.id)}</div>`;
 }
 
 // ─── BITÁCORA DE APLICACIONES ────────────────────────────────────────────────
+
+function renderBannerSiembra(proto) {
+  if (!proto) return '';
+  const hoy = new Date(); hoy.setHours(0,0,0,0);
+  if (proto.fechaSiembraReal) {
+    const real = new Date(proto.fechaSiembraReal + 'T00:00:00');
+    const ddsHoy = Math.floor((hoy - real) / 86400000);
+    let diffStr = '';
+    if (proto.fecha) {
+      const plan = new Date(proto.fecha + 'T00:00:00');
+      const diff = Math.round((real - plan) / 86400000);
+      if (diff !== 0) diffStr = ` · <span style="color:#e65100;font-weight:600;">${diff > 0 ? diff+'d después' : Math.abs(diff)+'d antes'} de lo planificado</span>`;
+    }
+    return `<div style="background:#e8f5e9;border:1px solid #a5d6a7;border-radius:9px;padding:12px 16px;margin-bottom:12px;display:flex;align-items:center;gap:14px;">
+      <div style="font-size:22px;">🌱</div>
+      <div style="flex:1;">
+        <div style="font-weight:700;font-size:13px;color:#1b5e20;">Sembrado el ${proto.fechaSiembraReal}${diffStr}</div>
+        <div style="font-size:11px;color:#555;margin-top:2px;">DDS al día de hoy: <strong>${ddsHoy}</strong> · Los DDS se calculan desde esta fecha</div>
+      </div>
+      <button class="btn bo bs" style="font-size:11px;padding:5px 12px;" onclick="openBitacoraFormTipo('${proto.id}','siembra')">✎ Actualizar</button>
+    </div>`;
+  } else {
+    const planStr = proto.fecha ? ` · Planificada: ${proto.fecha}` : '';
+    return `<div style="background:#fff8e1;border:1px solid #ffe082;border-radius:9px;padding:12px 16px;margin-bottom:12px;display:flex;align-items:center;gap:14px;">
+      <div style="font-size:22px;">📅</div>
+      <div style="flex:1;">
+        <div style="font-weight:700;font-size:13px;color:#5d4037;">Fecha real de siembra no registrada${planStr}</div>
+        <div style="font-size:11px;color:#888;margin-top:2px;">Los DDS se calculan desde la fecha planificada hasta que se registre la fecha real</div>
+      </div>
+      <button class="btn bp" style="font-size:11px;padding:5px 12px;" onclick="openBitacoraFormTipo('${proto.id}','siembra')">＋ Registrar siembra</button>
+    </div>`;
+  }
+}
+
+function openBitacoraFormTipo(protoId, tipo) {
+  openBitacoraForm(protoId);
+  // Esperar a que el modal abra y luego cambiar el tipo
+  setTimeout(() => setBitTipo(tipo), 50);
+}
 
 function renderBitacoraList(protoId) {
   const items = BITACORA.filter(b => b.protoId === protoId).sort((a,b) => b.fecha.localeCompare(a.fecha));
@@ -3188,6 +3256,23 @@ function renderBitacoraList(protoId) {
   };
 
   return items.map(b => {
+    // Card especial para tipo siembra
+    if (b.tipo === 'siembra') {
+      return `
+      <div class="card" style="margin-bottom:8px;overflow:hidden;border-left:3px solid #2e7d32;">
+        <div style="padding:10px 16px;">
+          <div style="display:flex;align-items:center;gap:8px;margin-bottom:4px;flex-wrap:wrap;">
+            <span style="background:#2e7d32;color:#fff;border-radius:20px;padding:2px 10px;font-size:11px;font-weight:700;">🌱 Siembra registrada</span>
+            <span style="background:var(--sky);color:#fff;border-radius:20px;padding:2px 10px;font-size:11px;font-weight:700;">📅 ${b.fecha}</span>
+            <button class="btn bd2 bs" style="margin-left:auto;" onclick="deleteBitacoraEntry('${b.id}','${protoId}')">✕</button>
+          </div>
+          <div style="font-size:12px;color:var(--tx);font-weight:600;">Fecha real de siembra: ${b.fechaSiembraReal}</div>
+          ${b.operador ? `<div style="font-size:11px;color:var(--tl);margin-top:2px;">Op: <strong>${b.operador}</strong>${b.hora ? ' · '+b.hora : ''}</div>` : ''}
+          ${b.obs ? `<div style="font-size:11px;color:var(--tm);font-style:italic;margin-top:2px;">${b.obs}</div>` : ''}
+        </div>
+      </div>`;
+    }
+
     const isTrat = b.tipo === 'tratamiento' || !b.tipo; // compatibilidad con registros viejos
     const badge = isTrat
       ? `<span style="background:#1565c0;color:#fff;border-radius:20px;padding:2px 10px;font-size:10px;font-weight:700;">🧪 Producto evaluado</span>`
@@ -3260,18 +3345,79 @@ let _bitProductosManejo = [];    // [{catId, nombre, dosis, caudal, tipoProd}]
 
 function setBitTipo(tipo) {
   _bitTipo = tipo;
-  const isTrat = tipo === 'tratamiento';
+  const isTrat    = tipo === 'tratamiento';
+  const isManejo  = tipo === 'manejo';
+  const isSiembra = tipo === 'siembra';
   // Resaltar tarjeta activa
-  const tTrat  = document.getElementById('bit-tipo-trat');
-  const tManejo= document.getElementById('bit-tipo-manejo');
-  if (tTrat)  { tTrat.style.borderColor  = isTrat  ? 'var(--gm)' : 'var(--gb)'; tTrat.style.background  = isTrat  ? 'var(--gl)' : ''; }
-  if (tManejo){ tManejo.style.borderColor= !isTrat ? 'var(--gm)' : 'var(--gb)'; tManejo.style.background= !isTrat ? 'var(--gl)' : ''; }
+  const tTrat    = document.getElementById('bit-tipo-trat');
+  const tManejo  = document.getElementById('bit-tipo-manejo');
+  const tSiembra = document.getElementById('bit-tipo-siembra');
+  if (tTrat)    { tTrat.style.borderColor    = isTrat    ? 'var(--gm)' : 'var(--gb)'; tTrat.style.background    = isTrat    ? 'var(--gl)' : ''; }
+  if (tManejo)  { tManejo.style.borderColor  = isManejo  ? 'var(--gm)' : 'var(--gb)'; tManejo.style.background  = isManejo  ? 'var(--gl)' : ''; }
+  if (tSiembra) { tSiembra.style.borderColor = isSiembra ? 'var(--gm)' : 'var(--gb)'; tSiembra.style.background = isSiembra ? 'var(--gl)' : ''; }
   // Mostrar/ocultar secciones
-  document.getElementById('bit-sec-parcela').style.display     = isTrat  ? '' : 'none';
-  document.getElementById('bit-sec-alcance').style.display     = !isTrat ? '' : 'none';
-  document.getElementById('bit-manejo-productos').style.display= !isTrat ? '' : 'none';
-  document.getElementById('bit-sec-prod-unico').style.display  = isTrat  ? '' : 'none';
-  if (!isTrat) _renderBitProductosManejo();
+  document.getElementById('bit-sec-parcela').style.display      = isTrat    ? '' : 'none';
+  document.getElementById('bit-sec-alcance').style.display      = isManejo  ? '' : 'none';
+  document.getElementById('bit-manejo-productos').style.display = isManejo  ? '' : 'none';
+  document.getElementById('bit-sec-prod-unico').style.display   = isTrat    ? '' : 'none';
+  document.getElementById('bit-sec-siembra').style.display      = isSiembra ? '' : 'none';
+  // Ocultar campos que no aplican a siembra
+  const camposNoSiembra = ['bit-caudal', 'bit-temp', 'bit-viento', 'bit-hr'];
+  camposNoSiembra.forEach(id => {
+    const el = document.getElementById(id);
+    if (el) { const wrap = el.closest('.fgrp') || el.parentElement; if (wrap) wrap.style.display = isSiembra ? 'none' : ''; }
+  });
+  // Ocultar bloque completo de condiciones climáticas en modo siembra
+  const climaLabel = document.querySelector('#mo-bitacora .fl[style*="margin-bottom:6px"]');
+  if (climaLabel) { const wrap = climaLabel.closest('div'); if (wrap) wrap.style.display = isSiembra ? 'none' : ''; }
+  if (isManejo) _renderBitProductosManejo();
+  // Si es siembra, pre-chequear si ya hay fecha registrada
+  if (isSiembra) {
+    const protoId = document.getElementById('bit-proto-id')?.value;
+    const proto = PROTOS.find(p => p.id === protoId);
+    const yaDiv = document.getElementById('bit-siembra-ya-registrada');
+    const diffDiv = document.getElementById('bit-siembra-diff');
+    if (proto?.fechaSiembraReal && yaDiv) yaDiv.style.display = '';
+    else if (yaDiv) yaDiv.style.display = 'none';
+    if (diffDiv) diffDiv.style.display = 'none';
+    // Pre-cargar fecha real si ya existe
+    if (proto?.fechaSiembraReal) {
+      document.getElementById('bit-fecha').value = proto.fechaSiembraReal;
+    }
+    // Listener para mostrar diff en tiempo real
+    const fechaInput = document.getElementById('bit-fecha');
+    if (fechaInput) {
+      fechaInput.oninput = () => _updateSiembraDiff(proto);
+      _updateSiembraDiff(proto);
+    }
+  } else {
+    // Restaurar fecha a hoy si no es siembra
+    const fechaInput = document.getElementById('bit-fecha');
+    if (fechaInput) { fechaInput.oninput = null; }
+  }
+}
+
+function _updateSiembraDiff(proto) {
+  if (!proto) return;
+  const fechaInput = document.getElementById('bit-fecha');
+  const diffDiv = document.getElementById('bit-siembra-diff');
+  if (!fechaInput || !diffDiv) return;
+  const fechaReal = fechaInput.value;
+  if (!fechaReal) { diffDiv.style.display = 'none'; return; }
+  if (proto.fecha) {
+    const plan = new Date(proto.fecha + 'T00:00:00');
+    const real = new Date(fechaReal + 'T00:00:00');
+    const diff = Math.round((real - plan) / 86400000);
+    if (diff === 0) {
+      diffDiv.style.display = 'none';
+    } else {
+      const signo = diff > 0 ? `${diff} días después` : `${Math.abs(diff)} días antes`;
+      diffDiv.innerHTML = `⚠ La fecha real es <strong>${signo}</strong> de la planificada (${proto.fecha}). Los DDS y ventanas de evaluación se recalcularán desde la fecha real.`;
+      diffDiv.style.display = '';
+    }
+  } else {
+    diffDiv.style.display = 'none';
+  }
 }
 
 function setBitAlcance(alc) {
@@ -3500,7 +3646,32 @@ function saveBitacoraEntry() {
     creadoEn: new Date().toISOString(),
   };
 
-  if (_bitTipo === 'tratamiento') {
+  if (_bitTipo === 'siembra') {
+    if (!fecha) { toast('⚠ La fecha de siembra es obligatoria'); return; }
+    const proto = PROTOS.find(p => p.id === protoId);
+    if (!proto) return;
+    // Guardar fecha real en el protocolo
+    proto.fechaSiembraReal = fecha;
+    // Guardar registro en bitácora
+    const entry = {
+      ...baseEntry,
+      tipo: 'siembra',
+      fechaSiembraReal: fecha,
+    };
+    // Remover entradas de siembra anteriores (solo se permite una vigente)
+    const prevIdx = BITACORA.findIndex(b => b.protoId === protoId && b.tipo === 'siembra');
+    if (prevIdx >= 0) BITACORA.splice(prevIdx, 1);
+    BITACORA.push(entry);
+    guardarDatos();
+    closeMo('mo-bitacora');
+    const listEl = document.getElementById('bitacora-list-'+protoId);
+    if (listEl) listEl.innerHTML = renderBitacoraList(protoId);
+    // Actualizar chips en la lista de protocolos
+    const row = document.querySelector(`[data-proto-id="${protoId}"]`);
+    if (row) { const newRow = document.createElement('div'); newRow.innerHTML = makeProtoRow(proto); row.replaceWith(newRow.firstChild); }
+    toast('✓ Fecha de siembra registrada');
+    return;
+  } else if (_bitTipo === 'tratamiento') {
     // Registro por tratamiento: aplica a TODAS las parcelas de ese tratamiento
     const proto = PROTOS.find(p => p.id === protoId);
     if (_bitTratSelIdx === null) { toast('⚠ Seleccioná un tratamiento'); return; }
