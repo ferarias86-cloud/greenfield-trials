@@ -1474,6 +1474,42 @@ function makeProtoRow(p) {
   row.onmouseenter = () => row.style.borderColor = 'var(--gb)';
   row.onmouseleave = () => row.style.borderColor = 'var(--bd)';
 
+  // Calcular estado de siembra y etapa del tratamiento
+  const _hoy = new Date(); _hoy.setHours(0,0,0,0);
+  const _fechaSiembra = p.fecha ? new Date(p.fecha + 'T00:00:00') : null;
+  const _ddsHoy = _fechaSiembra ? Math.floor((_hoy - _fechaSiembra) / 86400000) : null;
+  const _sembrado = _ddsHoy !== null && _ddsHoy >= 0;
+  const _diasFaltanSiembra = _fechaSiembra && !_sembrado ? Math.abs(_ddsHoy) : null;
+
+  // Etapa estimada según fenología del cultivo
+  let _etapaChip = '';
+  if (_sembrado && _ddsHoy !== null) {
+    const _cultivoFen = CULTIVOS.find(c => c.cultivo === p.cultivo && c.fenologia?.length);
+    if (_cultivoFen) {
+      const _fases = [..._cultivoFen.fenologia].sort((a,b) => (a.dds||0) - (b.dds||0));
+      let _faseActual = null;
+      let _faseSiguiente = null;
+      for (let i = 0; i < _fases.length; i++) {
+        if (_ddsHoy >= (_fases[i].dds || 0)) { _faseActual = _fases[i]; _faseSiguiente = _fases[i+1] || null; }
+      }
+      if (_faseActual) {
+        const _diasSig = _faseSiguiente ? (_faseSiguiente.dds - _ddsHoy) : null;
+        _etapaChip = `<span style="background:#e8f5e9;color:#2e7d32;border-radius:4px;padding:2px 7px;font-size:10px;font-weight:700;">🌱 ${_faseActual.codigo||_faseActual.nombre||'Etapa'} · DDS ${_ddsHoy}${_diasSig!==null?` · sig. en ${_diasSig}d`:''}</span>`;
+      }
+    }
+    if (!_etapaChip) _etapaChip = `<span style="background:#e8f5e9;color:#2e7d32;border-radius:4px;padding:2px 7px;font-size:10px;font-weight:700;">🌱 DDS ${_ddsHoy}</span>`;
+  }
+
+  // Chip de siembra
+  let _siembraChip = '';
+  if (!p.fecha) {
+    _siembraChip = `<span style="background:#f5f5f5;color:#999;border-radius:4px;padding:2px 7px;font-size:10px;">📅 Sin fecha</span>`;
+  } else if (!_sembrado) {
+    _siembraChip = `<span style="background:#fff3e0;color:#e65100;border-radius:4px;padding:2px 7px;font-size:10px;font-weight:600;">📅 Siembra en ${_diasFaltanSiembra}d · ${new Date(p.fecha+'T00:00:00').toLocaleDateString('es-BO',{day:'numeric',month:'short'})}</span>`;
+  } else {
+    _siembraChip = `<span style="background:#e8f5e9;color:#1b5e20;border-radius:4px;padding:2px 7px;font-size:10px;font-weight:600;">✓ Sembrado ${new Date(p.fecha+'T00:00:00').toLocaleDateString('es-BO',{day:'numeric',month:'short'})}</span>`;
+  }
+
   row.innerHTML = `
     <div style="width:4px;background:${accentColor};flex-shrink:0;"></div>
     <div style="flex:1;padding:12px 16px;display:grid;grid-template-columns:2.2fr 0.8fr 0.8fr 1.4fr 1fr auto;align-items:center;gap:12px;">
@@ -1484,6 +1520,7 @@ function makeProtoRow(p) {
           <span style="font-size:10px;color:var(--tl);">${p.cultivo}</span>
           ${p.codigo ? `<code style="font-size:10px;font-weight:700;background:var(--gl);color:var(--gd);padding:1px 5px;border-radius:3px;letter-spacing:0.5px;">${p.codigo}</code>` : ''}
         </div>
+        <div style="display:flex;gap:5px;margin-top:5px;flex-wrap:wrap;">${_siembraChip}${_etapaChip ? '&nbsp;'+_etapaChip : ''}</div>
       </div>
       <div style="text-align:center;">
         <div style="font-weight:700;font-size:14px;color:var(--gd);">${p.trats.length}</div>
@@ -4838,8 +4875,10 @@ function saveVarEdit() {
 
 // ===================== DETALLE PROTOCOLO =====================
 function openProtoDetalle(protoId) {
-  selectedProto = PROTOS.find(p => p.id === protoId);
-  if (!selectedProto) return;
+  const proto = PROTOS.find(p => p.id === protoId);
+  if (!proto) return;
+  if (!canAccessCenter(proto.center)) { toast('⚠ No tenés acceso a este protocolo'); return; }
+  selectedProto = proto;
   goTo('detalle-protocolo');
 }
 
@@ -7480,7 +7519,7 @@ function renderResultados(proto) {
     ${PROTOS.length > 1 ? `<div style="margin-bottom:14px;display:flex;align-items:center;gap:10px;">
       <span style="font-size:13px;color:var(--tm);font-weight:600;">Protocolo:</span>
       <select class="fi" style="max-width:320px;" onchange="selectedProto=PROTOS.find(p=>p.id===this.value);_resVarSel=null;renderResultados(selectedProto)">
-        ${PROTOS.map(p=>`<option value="${p.id}" ${p.id===proto.id?'selected':''}>${p.nombre} (${p.codigo||p.id})</option>`).join('')}
+        ${PROTOS.filter(p=>canAccessCenter(p.center)).map(p=>`<option value="${p.id}" ${p.id===proto.id?'selected':''}>${p.nombre} (${p.codigo||p.id})</option>`).join('')}
       </select>
     </div>` : ''}
 
@@ -9247,7 +9286,7 @@ function renderVisionGlobal() {
   const TRAT_FG = ['#1b5e20','#1565c0','#e65100','#6a1b9a','#00695c','#f57f17','#c62828','#546e7a'];
 
   // ── Opciones de filtros ────────────────────────────────────────────────────
-  const cultivosUniq = [...new Set(PROTOS.filter(p=>p.estado==='aprobado').map(p=>p.cultivo))].filter(Boolean);
+  const cultivosUniq = [...new Set(PROTOS.filter(p=>p.estado==='aprobado'&&canAccessCenter(p.center)).map(p=>p.cultivo))].filter(Boolean);
 
   // ── Filtro por estado de avance ────────────────────────────────────────────
   const protoStatsFil = filEstado === 'completo'   ? protoStats.filter(s => s.pct === 100) :
