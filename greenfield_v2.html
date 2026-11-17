@@ -4884,6 +4884,8 @@ function renderDetalleProtocolo() {
         ${p.estado==='revision'?`<button class="btn bw" onclick="openProtoForm('editar',selectedProto)">↩ Ver comentarios</button>`:''}
         ${tienePermiso('crear_protocolos')?`<button class="btn bo" onclick="openProtoForm('editar',selectedProto)">✏️ Editar</button>`:''}
         ${tienePermiso('crear_protocolos')?`<button class="btn bd2" onclick="deleteProto('${p.id}')">🗑 Eliminar</button>`:''}
+        ${p.estado!=='aprobado' && tienePermiso('aprobar_proto')?`<button class="btn bp" style="background:#1a5c2e;" onclick="aprobarProto('${p.id}')">✓ Aprobar protocolo</button>`:''}
+        ${p.estado==='aprobado'?`<span class="pill p-ok" style="padding:7px 14px;font-size:13px;font-weight:700;display:inline-flex;align-items:center;gap:5px;">✓ APROBADO${p.aprobadoPor?' · '+p.aprobadoPor:''}</span>`:''}
         <button class="btn bo" onclick="irEvalProtocolo('${p.id}')">📋 Evaluaciones</button>
         <button class="btn bo" onclick="if(selectedProto?.estado==='aprobado'){goTo('parcelas')}else{toast('🔒 El protocolo debe estar aprobado para ver el croquis de evaluación')}">📍 Croquis</button>
         <button class="btn bp" onclick="goTo('resultados')">📈 Resultados</button>
@@ -8782,6 +8784,11 @@ function aprobarProto(id) {
   proto.aprobadoEn = new Date().toISOString().slice(0,10);
   guardarDatos();
   renderProtos();
+  // Si el detalle del protocolo está abierto, re-renderizarlo para mostrar etiqueta APROBADO
+  if (selectedProto?.id === id) {
+    selectedProto = proto;
+    goTo('detalle-protocolo');
+  }
   toast('✓ Protocolo "' + proto.nombre + '" aprobado');
 }
 
