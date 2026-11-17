@@ -1845,6 +1845,72 @@ function getRolSidebar(rol) {
 const ROL_ACCESS = new Proxy({}, { get: (_, rol) => getRolAccess(rol) });
 const ROL_SIDEBAR = new Proxy({}, { get: (_, rol) => getRolSidebar(rol) });
 
+// ── Cargar permisos y módulos desde Supabase ──────────────────────────────────
+async function cargarPermisosDesdeSupabase() {
+  try {
+    const headers = { 'apikey': SB_KEY, 'Authorization': 'Bearer ' + (_sbSessionToken || SB_KEY) };
+    const [rPerms, rMods] = await Promise.all([
+      fetch(`${SB_URL}/rest/v1/role_perms?select=rol,perm_id,enabled`, { headers }),
+      fetch(`${SB_URL}/rest/v1/role_modules?select=rol,module_id,enabled`, { headers }),
+    ]);
+    if (!rPerms.ok || !rMods.ok) { console.warn('No se pudieron cargar permisos de Supabase'); return false; }
+    const permsRows = await rPerms.json();
+    const modsRows  = await rMods.json();
+
+    // Aplicar permisos a PERMISOS_STATE
+    initPermisosState(); // inicializa con defaults primero
+    permsRows.forEach(row => {
+      if (!PERMISOS_STATE[row.perm_id]) PERMISOS_STATE[row.perm_id] = {};
+      PERMISOS_STATE[row.perm_id][row.rol] = row.enabled;
+    });
+
+    // Aplicar módulos a ROLES_DATA (sidebar y pages)
+    ROLES_DATA.forEach(r => {
+      if (r.esAdmin) return; // admins siempre tienen todo
+      const mods = modsRows.filter(m => m.rol === r.id && m.enabled).map(m => m.module_id);
+      if (mods.length > 0) {
+        r.sidebar = ALL_SIDEBAR.filter(m => mods.includes(m));
+        r.pages = [...r.sidebar];
+        if (r.sidebar.includes('protocolos')) r.pages.push('detalle-protocolo','protocolo-form');
+      }
+    });
+    console.log('✓ Permisos cargados desde Supabase');
+    return true;
+  } catch(e) { console.warn('cargarPermisosDesdeSupabase error:', e); return false; }
+}
+
+// ── Guardar permisos y módulos a Supabase (solo gte_adm) ─────────────────────
+async function guardarPermisosEnSupabase() {
+  if (currentUser?.rol !== 'gte_adm' && !ROLES_DATA.find(r=>r.id===currentUser?.rol)?.esAdmin) {
+    toast('⚠ Solo el Gerente Administrativo puede cambiar permisos'); return false;
+  }
+  try {
+    const headers = { 'apikey': SB_KEY, 'Authorization': 'Bearer ' + (_sbSessionToken || SB_KEY), 'Content-Type': 'application/json', 'Prefer': 'resolution=merge-duplicates' };
+    // Construir rows de permisos
+    const permsRows = [];
+    PERMISOS_DEF.forEach(p => {
+      ROLES_DATA.forEach(r => {
+        if (!r.esAdmin) permsRows.push({ rol: r.id, perm_id: p.id, enabled: PERMISOS_STATE[p.id]?.[r.id] || false });
+      });
+    });
+    // Construir rows de módulos
+    const modsRows = [];
+    ROLES_DATA.forEach(r => {
+      if (!r.esAdmin) {
+        ALL_SIDEBAR.forEach(mod => {
+          modsRows.push({ rol: r.id, module_id: mod, enabled: r.sidebar?.includes(mod) || false });
+        });
+      }
+    });
+    const [rP, rM] = await Promise.all([
+      fetch(`${SB_URL}/rest/v1/role_perms`, { method:'POST', headers, body: JSON.stringify(permsRows) }),
+      fetch(`${SB_URL}/rest/v1/role_modules`, { method:'POST', headers, body: JSON.stringify(modsRows) }),
+    ]);
+    if (!rP.ok || !rM.ok) throw new Error('Error guardando en Supabase');
+    return true;
+  } catch(e) { console.warn('guardarPermisosEnSupabase error:', e); return false; }
+}
+
 // Devuelve los centers a los que el usuario actual tiene acceso
 function getUserCenters() {
   if (!currentUser) return CENTERS_DATA.map(c=>c.id);
@@ -1981,6 +2047,8 @@ async function doLogin() {
     };
     currentUser = userObj;
     currentRol  = userObj.rol;
+    // Cargar permisos desde Supabase antes de aplicar sesión
+    await cargarPermisosDesdeSupabase();
     closeMo('mo-login');
     applySession();
     toast('✓ Bienvenido, ' + userObj.nombre.split(' ')[0] + '!');
@@ -2093,6 +2161,9 @@ let protoFormMode = 'nuevo';
 let protoFormData = null;
 
 function openProtoForm(mode, proto) {
+  if (!tienePermiso('crear_protocolos')) {
+    toast('⚠ No tenés permiso para crear o editar protocolos'); return;
+  }
   protoFormMode = mode;
   protoFormData = proto || null;
   goTo('protocolo-form');
@@ -3933,6 +4004,9 @@ function getDDSBuckets(proto) {
 }
 
 function saveEvalData(evalKey, code, parcKey, varDDS, protoId) {
+  if (!tienePermiso('registrar_eval')) {
+    toast('⚠ No tenés permiso para registrar evaluaciones'); return;
+  }
   EVAL_STATE_PROG[evalKey] = true;
   EVAL_STATE[parcKey] = true;
 
@@ -5345,6 +5419,9 @@ function openEditCampModal(id) {
 }
 
 function saveCamp() {
+  if (!tienePermiso('campanias')) {
+    toast('⚠ No tenés permiso para gestionar campañas'); return;
+  }
   const nombre = document.getElementById('mo-camp-nombre')?.value?.trim();
   const ciclo  = document.getElementById('mo-camp-ciclo')?.value || 'V';
   const anio   = document.getElementById('mo-camp-anio')?.value?.trim() || '';
@@ -5580,6 +5657,10 @@ function renderUserCentersCheckboxes(selectedIds) {
 }
 
 async function saveUser() {
+  // Guard: solo usuarios con permiso 'usuarios'
+  if (!tienePermiso('usuarios')) {
+    toast('⚠ No tenés permiso para gestionar usuarios'); return;
+  }
   const nombre   = document.getElementById('mu-nombre')?.value?.trim();
   const email    = document.getElementById('mu-email')?.value?.trim().toLowerCase();
   const password = document.getElementById('mu-pin')?.value?.trim(); // campo reutilizado como contraseña
@@ -5728,6 +5809,9 @@ function getIngredientes() {
 }
 
 function saveProd() {
+  if (!tienePermiso('catalogo')) {
+    toast('⚠ No tenés permiso para editar el catálogo de productos'); return;
+  }
   const nombre = document.getElementById('mp-nombre')?.value?.trim();
   const ings = getIngredientes();
   if (!nombre || !ings.length) { toast('⚠ Nombre y al menos un ingrediente activo son obligatorios'); return; }
@@ -6902,6 +6986,8 @@ function renderRolesTable() {
     <th style="min-width:200px;">Permiso / Acción</th>
     ${ROLES_DATA.map(r => `<th style="text-align:center;min-width:100px;">${r.icon} ${r.label}</th>`).join('')}
   </tr>`;
+  // Solo el admin puede editar la tabla
+  const puedeEditar = ROLES_DATA.find(r => r.id === currentUser?.rol)?.esAdmin || false;
   // Filas dinámicas
   tbody.innerHTML = PERMISOS_DEF.map(p => `
     <tr>
@@ -6910,7 +6996,7 @@ function renderRolesTable() {
         <td style="text-align:center;">
           ${r.esAdmin
             ? `<input type="checkbox" checked disabled title="Rol administrador — acceso completo">`
-            : `<input type="checkbox" id="perm-${r.id}-${p.id}" ${PERMISOS_STATE[p.id]?.[r.id] ? 'checked' : ''}>`
+            : `<input type="checkbox" id="perm-${r.id}-${p.id}" ${PERMISOS_STATE[p.id]?.[r.id] ? 'checked' : ''} ${!puedeEditar ? 'disabled title="Solo el Gerente Administrativo puede modificar permisos"' : ''}>`
           }
         </td>`).join('')}
     </tr>`).join('');
@@ -6925,6 +7011,7 @@ function renderRolesModulos() {
     <th style="min-width:180px;">Módulo</th>
     ${ROLES_DATA.map(r => `<th style="text-align:center;min-width:100px;">${r.icon} ${r.label}</th>`).join('')}
   </tr>`;
+  const puedeEditarMod = ROLES_DATA.find(r => r.id === currentUser?.rol)?.esAdmin || false;
   tbody.innerHTML = MODULOS_SIDEBAR.map(mod => `
     <tr>
       <td style="font-weight:500;">${MODULO_LABELS[mod] || mod}</td>
@@ -6932,14 +7019,20 @@ function renderRolesModulos() {
         <td style="text-align:center;">
           ${r.esAdmin
             ? `<input type="checkbox" checked disabled>`
-            : `<input type="checkbox" id="mod-${r.id}-${mod}" ${r.sidebar?.includes(mod) ? 'checked' : ''}>`
+            : `<input type="checkbox" id="mod-${r.id}-${mod}" ${r.sidebar?.includes(mod) ? 'checked' : ''} ${!puedeEditarMod ? 'disabled title="Solo el Gerente Administrativo puede modificar permisos"' : ''}>`
           }
         </td>`).join('')}
     </tr>`).join('');
 }
 
-function saveRolesPermisos() {
-  // Guardar permisos funcionales
+async function saveRolesPermisos() {
+  // Solo el Gerente Administrativo puede cambiar permisos
+  const rolActual = ROLES_DATA.find(r => r.id === currentUser?.rol);
+  if (!rolActual?.esAdmin) {
+    toast('⚠ Solo el Gerente Administrativo puede modificar permisos');
+    return;
+  }
+  // Guardar permisos funcionales en memoria
   PERMISOS_DEF.forEach(p => {
     ROLES_DATA.forEach(r => {
       if (!r.esAdmin) {
@@ -6948,21 +7041,30 @@ function saveRolesPermisos() {
       }
     });
   });
-  // Guardar acceso a módulos
+  // Guardar acceso a módulos en memoria
   ROLES_DATA.forEach(r => {
     if (!r.esAdmin) {
       r.sidebar = ALL_SIDEBAR.filter(mod => {
         const el = document.getElementById(`mod-${r.id}-${mod}`);
         return el ? el.checked : r.sidebar.includes(mod);
       });
-      // pages incluye todas las páginas que tienen acceso sidebar + sub-páginas relacionadas
       r.pages = [...r.sidebar];
       if (r.sidebar.includes('protocolos')) r.pages.push('detalle-protocolo','protocolo-form');
     }
   });
-  guardarDatos();
-  toast('✓ Roles y permisos guardados correctamente');
-  applySession(); // Re-aplica la sesión con los nuevos permisos
+  // Persistir en Supabase
+  const btn = document.querySelector('[onclick*="saveRolesPermisos"]');
+  if (btn) { btn.disabled = true; btn.textContent = 'Guardando…'; }
+  const ok = await guardarPermisosEnSupabase();
+  if (btn) { btn.disabled = false; btn.textContent = 'Guardar cambios'; }
+  if (ok) {
+    guardarDatos();
+    toast('✓ Roles y permisos guardados correctamente');
+    applySession();
+  } else {
+    toast('⚠ Error al guardar en Supabase. Los cambios se aplicaron localmente.');
+    applySession();
+  }
 }
 
 function abrirNuevoRolModal() {
@@ -8653,6 +8755,9 @@ function deleteProto(id) {
 }
 
 function aprobarProto(id) {
+  if (!tienePermiso('aprobar_proto')) {
+    toast('⚠ No tenés permiso para aprobar protocolos'); return;
+  }
   const proto = PROTOS.find(x => x.id === id);
   if (!proto) return;
   if (!confirm(`¿Aprobar el protocolo "${proto.nombre}"?\nPasará a estado Aprobado y habilitará las evaluaciones de campo.`)) return;
@@ -9857,6 +9962,8 @@ async function initApp() {
           centers: profile.centers || [],
         };
         currentRol = currentUser.rol;
+        // Cargar permisos desde Supabase antes de aplicar sesión
+        await cargarPermisosDesdeSupabase();
         applySession();
         console.log('✓ Sesión restaurada:', currentUser.nombre);
       } else {
