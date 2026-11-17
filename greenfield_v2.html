@@ -2126,6 +2126,21 @@ function applySession() {
     }
   }
 
+  // Visibilidad sección Usuarios en Configuración
+  const puedeVerUsuarios = tienePermiso('usuarios');
+  const cfgUsersBtn = Array.from(document.querySelectorAll('.cfg-ni')).find(b => b.getAttribute('onclick')?.includes("'users'"));
+  const cfgUsersPanel = document.getElementById('cfg-users');
+  if (cfgUsersBtn) cfgUsersBtn.style.display = puedeVerUsuarios ? '' : 'none';
+  if (cfgUsersPanel) {
+    cfgUsersPanel.style.display = puedeVerUsuarios ? '' : 'none';
+    // Si está activo y no tiene permiso, activar el primer ítem visible
+    if (!puedeVerUsuarios && cfgUsersPanel.classList.contains('active')) {
+      cfgUsersPanel.classList.remove('active');
+      const firstBtn = document.querySelector('.cfg-ni:not([style*="none"])');
+      if (firstBtn) firstBtn.click();
+    }
+  }
+
   // Re-render páginas visibles para aplicar filtros de center
   if (document.getElementById('pg-centers')?.classList.contains('active')) renderCentersPage();
   if (document.getElementById('pg-protocolos')?.classList.contains('active')) renderProtos();
@@ -5615,6 +5630,7 @@ function normalizeRol(r) {
 }
 
 function nuevoUsuarioModal() {
+  if (!tienePermiso('usuarios')) { toast('⚠ No tenés permiso para gestionar usuarios'); return; }
   document.getElementById('mu-id').value = '';
   document.getElementById('mu-nombre').value = '';
   document.getElementById('mu-email').value = '';
