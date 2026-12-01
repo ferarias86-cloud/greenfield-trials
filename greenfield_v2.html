@@ -781,7 +781,8 @@ textarea.fi{resize:vertical;min-height:65px;}
       <!-- PRODUCTO ÚNICO DEL CATÁLOGO (tipo tratamiento evaluado) -->
       <div id="bit-sec-prod-unico" style="display:none;">
         <input type="hidden" id="bit-producto">
-        <div class="g2" style="gap:10px;margin-bottom:10px;">
+        <div id="bit-trat-prods" style="display:none;margin-bottom:10px;"></div>
+        <div class="g2" id="bit-dosis-single" style="gap:10px;margin-bottom:10px;">
           <div class="fgrp"><label class="fl">Dosis <span class="req">*</span></label>
             <input class="fi" type="text" id="bit-dosis" placeholder="ej. 1.5"></div>
           <div class="fgrp"><label class="fl">Unidad</label>
@@ -3266,10 +3267,11 @@ function renderBitacoraList(protoId) {
         <div style="font-size:11px;color:var(--tl);">
           ${b.parcelas?.length ? `Parcelas: <strong>${b.parcelas.join(', ')}</strong>` : (b.parcela ? `Parcela: <strong>${b.parcela}</strong>` : '')}
           ${b.hora    ? ` · Hora: <strong>${b.hora}</strong>` : ''}
-          ${b.dosis   ? ` · Dosis: <strong>${b.dosis} ${b.unidad||'L/ha'}</strong>` : ''}
+          ${b.productosAplicados?.length ? '' : (b.dosis ? ` · Dosis: <strong>${b.dosis} ${b.unidad||'L/ha'}</strong>` : '')}
           ${b.caudal  ? ` · Caudal: <strong>${b.caudal} L/ha</strong>` : ''}
           ${b.operador? ` · Op: <strong>${b.operador}</strong>` : ''}
-        </div>`;
+        </div>
+        ${b.productosAplicados?.length ? `<div style="display:flex;flex-direction:column;gap:3px;margin-top:5px;">${b.productosAplicados.map(x => `<div style="font-size:12px;"><span style="font-weight:600;">${x.nombre||'—'}</span> <span style="font-size:10px;color:var(--tl);">· ${x.dosis||'—'} ${x.unidad||''}</span></div>`).join('')}</div>` : ''}`;
     } else {
       const prods = (b.productos||[]);
       const alcBadge = b.alcanceDesc||'Todo el ensayo';
@@ -3471,8 +3473,30 @@ function _bitProdFromCat(i, val) {
 
 let _bitTratSelIdx = null; // índice del tratamiento seleccionado
 
+function _renderBitTratProds(trat) {
+  const single = document.getElementById('bit-dosis-single'), box = document.getElementById('bit-trat-prods');
+  if (!single || !box) return;
+  const prods = (trat && trat.tipo !== 'control') ? tratProductos(trat) : [];
+  if (prods.length > 1) {
+    const units = ['L/ha','mL/ha','kg/ha','g/ha','mL/100L','L/100L','g/100L'];
+    single.style.display = 'none'; box.style.display = '';
+    box.innerHTML = prods.map((x,k) => {
+      const u = x.unidadDosis && !units.includes(x.unidadDosis) ? units.concat([x.unidadDosis]) : units;
+      return `<div class="g2 bit-tp" data-nombre="${_escAttr(x.nombre)}" style="gap:10px;margin-bottom:6px;">
+        <div class="fgrp"><label class="fl">${_escAttr(x.nombre)} — dosis aplicada</label>
+          <input class="fi bit-tp-dosis" type="text" value="${_escAttr(x.dosis)}" placeholder="ej. 1.5"></div>
+        <div class="fgrp"><label class="fl">Unidad</label>
+          <select class="fi bit-tp-unidad">${u.map(v => `<option value="${v}"${v===(x.unidadDosis||'L/ha')?' selected':''}>${v}</option>`).join('')}</select></div>
+      </div>`;
+    }).join('');
+  } else {
+    single.style.display = ''; box.style.display = 'none'; box.innerHTML = '';
+  }
+}
+
 function _selectBitTrat(ti) {
   _bitTratSelIdx = ti;
+  _renderBitTratProds(PROTOS.find(p => p.id === document.getElementById('bit-proto-id')?.value)?.trats?.[ti]);
   // Resaltar chip activo
   const proto = PROTOS.find(p => p.id === document.getElementById('bit-proto-id')?.value);
   if (!proto) return;
@@ -3528,6 +3552,7 @@ function openBitacoraForm(protoId) {
     String(nowH.getHours()).padStart(2,'0') + ':' + String(nowH.getMinutes()).padStart(2,'0');
   document.getElementById('bit-producto').value = '';
   document.getElementById('bit-dosis').value = '';
+  _renderBitTratProds(null);
   document.getElementById('bit-caudal').value = '';
   document.getElementById('bit-temp').value = '';
   document.getElementById('bit-viento').value = '';
@@ -3652,10 +3677,21 @@ function saveBitacoraEntry() {
     const chip = document.getElementById('bit-chip-'+_bitTratSelIdx);
     const parcelas = chip ? (chip.dataset.parcelas || '').split(',').filter(Boolean) : [];
     const trat = proto?.trats[_bitTratSelIdx] || {};
-    const dosis  = document.getElementById('bit-dosis')?.value?.trim() || '';
-    const unidad = document.getElementById('bit-dosis-unidad')?.value || 'L/ha';
+    let dosis  = document.getElementById('bit-dosis')?.value?.trim() || '';
+    let unidad = document.getElementById('bit-dosis-unidad')?.value || 'L/ha';
+    // Tratamiento con varios productos: una dosis aplicada por producto
+    const productosAplicados = [...document.querySelectorAll('#bit-trat-prods .bit-tp')].map(r => ({
+      nombre: r.dataset.nombre || '',
+      dosis:  r.querySelector('.bit-tp-dosis')?.value?.trim() || '',
+      unidad: r.querySelector('.bit-tp-unidad')?.value || 'L/ha',
+    }));
+    if (productosAplicados.length) {
+      dosis  = productosAplicados.map(x => (x.dosis||'—') + ' ' + x.unidad).join(' + ');
+      unidad = '';
+    }
     const entry = {
       ...baseEntry,
+      ...(productosAplicados.length ? { productosAplicados } : {}),
       tipo:       'tratamiento',
       tratIdx:    _bitTratSelIdx,
       tratLabel:  trat.label || 'T'+(_bitTratSelIdx+1),
@@ -5098,16 +5134,27 @@ function renderDetalleProtocolo() {
         <div class="sh"><div class="sh-t" style="font-size:15px;">Tratamientos</div></div>
         <div class="card">
           <table><thead><tr><th></th><th>Trat.</th><th>Nombre comercial</th><th>Ingrediente activo</th><th>Conc.</th><th>Dosis</th><th>Costo</th></tr></thead>
-          <tbody>${p.trats.map((t,i)=>`
-            <tr>
-              <td><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${i===p.trats.length-1?'#546e7a':tratColors[i]};"></span></td>
-              <td><strong style="color:${i===p.trats.length-1?'#546e7a':tratColors[i]};">${t.label||t.id||'T'+(i+1)}</strong></td>
-              <td>${t.nombre}</td>
-              <td style="font-size:11px;color:var(--tl);">${t.ia}</td>
-              <td style="font-size:11px;">${t.conc}</td>
-              <td><strong>${t.dosis}</strong></td>
-              <td style="font-size:11px;">${t.costoUnit>0?t.costoUnit+' '+t.unidadCosto:'—'}</td>
-            </tr>`).join('')}
+          <tbody>${p.trats.flatMap((t,i)=>{
+            // Una fila por producto; si el tratamiento tiene varios, el T se repite en cada fila
+            const col  = i===p.trats.length-1?'#546e7a':tratColors[i];
+            const lbl  = _escAttr(t.label||t.id||'T'+(i+1));
+            const prods = t.tipo === 'control' ? [] : tratProductos(t);
+            const bg = i % 2 ? 'background:var(--gp);' : '';
+            const dash = v => (v===undefined||v===null||v==='') ? '—' : _escAttr(v);
+            return (prods.length ? prods : [null]).map(x => {
+              const c = x ? prodCostoHa(x) : null;
+              return `
+            <tr style="${bg}">
+              <td><span style="display:inline-block;width:10px;height:10px;border-radius:50%;background:${col};"></span></td>
+              <td><strong style="color:${col};">${lbl}</strong></td>
+              <td>${x ? dash(x.nombre) : dash(t.nombre)}</td>
+              <td style="font-size:11px;color:var(--tl);">${x ? dash(x.ia) : '—'}</td>
+              <td style="font-size:11px;">${x ? dash(x.conc) : '—'}</td>
+              <td><strong>${x && x.dosis ? _escAttr(x.dosis) + (x.unidadDosis ? ' ' + _escAttr(x.unidadDosis) : '') : '—'}</strong></td>
+              <td style="font-size:11px;">${c != null && c > 0 ? c.toFixed(2) + ' Bs/ha' : '—'}</td>
+            </tr>`;
+            });
+          }).join('')}
           </tbody></table>
         </div>
 
@@ -7403,7 +7450,23 @@ function tukeyGroups(tratMeans, LSD) {
   return groups;
 }
 
+// Costo (Bs/ha) de un solo producto de un tratamiento; null si faltan datos
+function prodCostoHa(x) {
+  if (!x) return null;
+  const r = calcularCostoTrat(parseFloat(x.dosis)||0, x.unidadDosis||'', parseFloat(x.precio)||0, x.unidadPrecio||'', parseFloat(x.extra)||0);
+  return (!r.error && r.costoPorHa != null) ? r.costoPorHa : null;
+}
+
 function calcCostoHa(trat) {
+  // Costo real (Bs/ha): suma de todos los productos del tratamiento
+  if (trat && trat.tipo !== 'control') {
+    let total = 0, ok = false;
+    tratProductos(trat).forEach(x => {
+      const r = calcularCostoTrat(parseFloat(x.dosis)||0, x.unidadDosis||'', parseFloat(x.precio)||0, x.unidadPrecio||'', parseFloat(x.extra)||0);
+      if (!r.error && r.costoPorHa != null) { total += r.costoPorHa; ok = true; }
+    });
+    if (ok) return total;
+  }
   if (!trat.dosis || trat.costoUnit === 0) return 0;
   const match = String(trat.dosis).match(/([\d.]+)\s*(g|kg|mL|L)\/ha/i);
   if (!match) return null;
@@ -7771,6 +7834,20 @@ function tratProductos(t) {
   if (Array.isArray(t.productos) && t.productos.length) return t.productos;
   if (t.nombre) return [{ prodId: t.prodId||'', nombre:t.nombre, ia:t.ia||'', conc:t.conc||'', dosis:t.dosis||'', unidadDosis:t.unidadDosis||'mL/ha', precio:t.precio||'', unidadPrecio:t.unidadPrecio||'USD/L', extra:t.extra||'' }];
   return [];
+}
+
+// Texto de una columna del tratamiento: una línea por producto (nombre, ia, conc, dosis, precio)
+function tratLineas(t, campo) {
+  if (!t) return '—';
+  const prods = t.tipo === 'control' ? [] : tratProductos(t);
+  const val = (x) => {
+    if (campo === 'dosis')  return x.dosis ? (x.dosis + (x.unidadDosis ? ' ' + x.unidadDosis : '')) : '';
+    if (campo === 'precio') return x.precio ? (x.precio + (x.unidadPrecio ? ' ' + x.unidadPrecio : '')) : '';
+    return x[campo] || '';
+  };
+  if (!prods.length) return (campo === 'nombre' ? (t.nombre || '—') : '—');
+  if (prods.length === 1) return _escAttr(val(prods[0])) || '—';
+  return prods.map(x => '<div style="white-space:nowrap;">' + (_escAttr(val(x)) || '—') + '</div>').join('');
 }
 
 function buildProdRow(n, pr) {
@@ -8211,11 +8288,11 @@ function imprimirProtocolo() {
   const tratRows = p.trats.map((t,i) => `
     <tr>
       <td class="tc-n" style="text-align:center;font-weight:700;">${t.label||'T'+(i+1)}</td>
-      <td>${t.nombre||'—'}</td>
-      <td>${t.ia||'—'}</td>
-      <td style="text-align:center;">${t.conc||'—'}</td>
-      <td style="text-align:center;">${t.dosis||'—'}${t.unidadDosis?' '+t.unidadDosis:''}</td>
-      <td style="text-align:center;">${t.costoUnit>0?(t.costoUnit+' '+(t.unidadCosto||'Bs')):'—'}</td>
+      <td>${tratLineas(t,'nombre')}</td>
+      <td>${tratLineas(t,'ia')}</td>
+      <td style="text-align:center;">${tratLineas(t,'conc')}</td>
+      <td style="text-align:center;">${tratLineas(t,'dosis')}</td>
+      <td style="text-align:center;">${tratLineas(t,'precio')}</td>
     </tr>`).join('');
 
   // Tabla variables
@@ -9234,10 +9311,10 @@ function buildInformeHTML(protos) {
             const costo = calcCostoHa(t);
             return `<tr>
               <td style="color:${fills[i]||'#555'};font-weight:700;">${t.label}</td>
-              <td>${t.nombre}</td>
-              <td style="color:#555;font-size:10px;">${t.ia}</td>
-              <td style="font-size:10px;">${t.conc||'—'}</td>
-              <td>${t.dosis}</td>
+              <td>${tratLineas(t,'nombre')}</td>
+              <td style="color:#555;font-size:10px;">${tratLineas(t,'ia')}</td>
+              <td style="font-size:10px;">${tratLineas(t,'conc')}</td>
+              <td>${tratLineas(t,'dosis')}</td>
               <td>${costo!=null&&costo>0?costo.toFixed(2)+' Bs':'—'}</td>
             </tr>`;
           }).join('')}
