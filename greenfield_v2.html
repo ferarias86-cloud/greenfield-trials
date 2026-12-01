@@ -10,7 +10,7 @@
 var _IS_LOCAL_DEV=['localhost','127.0.0.1',''].indexOf(location.hostname)>-1;if(_IS_LOCAL_DEV){var _f=window.fetch;window.fetch=function(u){var t=typeof u==='string'?u:(u&&u.url)||'';if(t.indexOf('.supabase.co')>-1){console.warn('[DEV] Supabase bloqueado en local:',t);return Promise.resolve(new Response('[]',{status:503,headers:{'Content-Type':'application/json'}}));}return _f.apply(this,arguments);};document.write('<script src="dev-login.local.js"><\/script><script src="dev-seed.local.js"><\/script>');}</script>
 <style>
 :root{
-  --gd:#1a3d1f;--gm:#2d6a35;--gb:#4caf50;--gl:#e8f5e9;--gp:#f4faf4;
+  --gd:#1a3d1f;--gm:#398143;--gb:#4caf50;--gl:#e8f5e9;--gp:#f4faf4;
   --gold:#c8a84b;--goldl:#f5e9c8;--earth:#6b4c2a;
   --sky:#1976d2;--skyl:#e3f2fd;
   --red:#c62828;--redl:#ffebee;
