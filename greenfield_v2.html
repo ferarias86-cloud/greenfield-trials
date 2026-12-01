@@ -6,6 +6,8 @@
 <title>Greenfield Trials</title>
 <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
+<script>/* Login de prueba: solo en local. dev-login.local.js NO se versiona ni se publica */
+var _IS_LOCAL_DEV=['localhost','127.0.0.1',''].indexOf(location.hostname)>-1;if(_IS_LOCAL_DEV){var _f=window.fetch;window.fetch=function(u){var t=typeof u==='string'?u:(u&&u.url)||'';if(t.indexOf('.supabase.co')>-1){console.warn('[DEV] Supabase bloqueado en local:',t);return Promise.resolve(new Response('[]',{status:503,headers:{'Content-Type':'application/json'}}));}return _f.apply(this,arguments);};document.write('<script src="dev-login.local.js"><\/script><script src="dev-seed.local.js"><\/script>');}</script>
 <style>
 :root{
   --gd:#1a3d1f;--gm:#2d6a35;--gb:#4caf50;--gl:#e8f5e9;--gp:#f4faf4;
@@ -2101,6 +2103,14 @@ async function doLogin() {
   if (!email)    { showErr('Ingresá tu correo electrónico.'); return; }
   if (!password) { showErr('Ingresá tu contraseña.'); return; }
 
+  // Acceso de prueba SOLO en local (localhost/file). Credenciales en dev-login.local.js (fuera de git).
+  const _dev = _IS_LOCAL_DEV && (window.DEV_USERS||[]).find(u => u.email === email && u.password === password);
+  if (_dev) {
+    currentUser = { id:'dev-'+email, nombre:_dev.nombre||email, email, rol:normalizeRol(_dev.rol||'ger'), centers:_dev.centers||[] };
+    currentRol = currentUser.rol;
+    closeMo('mo-login'); applySession(); toast('🧪 Sesión de prueba local: '+currentUser.nombre);
+    return;
+  }
   if (btn) { btn.disabled = true; btn.textContent = 'Verificando…'; }
   if (errEl) errEl.style.display = 'none';
 
@@ -2612,50 +2622,12 @@ function renderProtoForm() {
   if (!isNuevo && p?.trats?.length) {
     const colors = ['#1b5e20','#1565c0','#e65100','#6a1b9a','#00695c','#f57f17','#c62828','#00838f'];
     const list = document.getElementById('trat-list-items');
-    p.trats.forEach((t, idx) => {
+    p.trats.forEach((t) => {
       if (t.tipo === 'control') return; // el control ya está en el HTML
       tratCount++;
-      const color = colors[(tratCount-1) % colors.length];
-      const n = tratCount;
-      const dosisOpts = medidasDosisOptions(t.unidadDosis || 'mL/ha');
-      const costoOpts = medidasCostoOptions(t.unidadPrecio || 'USD/L');
-      const div = document.createElement('div');
-      div.className = 'tc';
-      div.id = 'trat-'+n;
-      div.innerHTML = `
-        <div class="tc-hd">
-          <div class="tc-badge" style="background:${color}">T${n}</div>
-          <div style="font-weight:700;font-size:13px;flex:1;">${t.nombre||'Tratamiento '+n}</div>
-          <button class="btn bo bs btn-cat-trat" onclick="_tratDestino='trat-'+${n};_catModalMode='trat';openMo('mo-cat')">🔍 Catálogo</button>
-          <button class="btn bd2 bs" onclick="document.getElementById('trat-${n}').remove();toast('Tratamiento T${n} eliminado')">✕ Eliminar</button>
-        </div>
-        <div class="tc-body">
-          <div class="g5" style="gap:11px;margin-bottom:12px;">
-            <div class="fgrp" style="grid-column:1/-1;"><span class="trat-prod-badge" style="display:none;"></span></div>
-            <div class="fgrp"><label class="fl">Nombre comercial <span class="req">*</span></label>
-              <input class="fi trat-nombre" type="text" value="${t.nombre||''}" placeholder="Seleccioná desde catálogo →"></div>
-            <div class="fgrp"><label class="fl">Ingrediente activo</label>
-              <input class="fi trat-ia" type="text" value="${t.ia||''}" placeholder="Auto-completado desde catálogo"></div>
-            <div class="fgrp"><label class="fl">Concentración</label>
-              <input class="fi trat-conc" type="text" value="${t.conc||''}" placeholder="Auto-completado desde catálogo"></div>
-            <div class="fgrp"><label class="fl">Dosis <span class="req">*</span></label>
-              <div class="iuw">
-                <input class="fi" type="number" value="${t.dosis||''}" placeholder="ej. 50" oninput="recalcTrat(${n})">
-                <select class="us" onchange="recalcTrat(${n})">${dosisOpts}</select>
-              </div></div>
-            <div class="fgrp"><label class="fl">Precio unitario <span class="req">*</span></label>
-              <div class="iuw">
-                <input class="fi" type="number" value="${t.precio||''}" placeholder="ej. 60" step="0.01" oninput="recalcTrat(${n})">
-                <select class="us" onchange="recalcTrat(${n})">${costoOpts}</select>
-              </div></div>
-          </div>
-          <div class="extra-wrap" style="display:none;margin-bottom:10px;"></div>
-          <div class="tc-usd-note" style="display:none;background:#fff8e1;border:1px solid #f9a825;border-radius:8px;padding:8px 13px;margin-bottom:10px;align-items:center;gap:10px;flex-wrap:wrap;">
-            <span style="font-size:12px;color:#f57f17;">💵 Precio en USD · Tipo de cambio: <strong id="tc-usd-display-${n}">${TIPO_CAMBIO_USD}</strong> Bs/USD</span>
-            <button class="btn bo bs" onclick="cambiarTipoCambio(${n})" style="padding:3px 10px;font-size:11px;">Ajustar TC</button>
-          </div>
-        </div>`;
-      list.appendChild(div);
+      const card = buildTratCard(tratCount, colors[(tratCount-1) % colors.length], tratProductos(t));
+      list.appendChild(card);
+      recalcTrat(tratCount);
     });
   }
 
@@ -6173,22 +6145,14 @@ function loadProdToTrat(prodId) {
   if (!targetId) return;
   const card = document.getElementById(targetId);
   if (!card) return;
-  // Rellenar nombre, IA y concentración (read-only)
-  const nm  = card.querySelector('.trat-nombre');
-  const ia  = card.querySelector('.trat-ia');
-  const conc = card.querySelector('.trat-conc');
-  if (nm)  { nm.value = p.nombre; nm.readOnly = true; nm.style.background = 'var(--sb)'; nm.style.color = 'var(--gb)'; nm.style.fontWeight = '600'; }
-  if (ia)  { ia.value = p.ia;     ia.readOnly = true; ia.style.background = 'var(--sb)'; ia.style.color = 'var(--gb)'; }
-  if (conc){ conc.value = p.conc||''; conc.readOnly = true; conc.style.background = 'var(--sb)'; conc.style.color = 'var(--gb)'; }
-  // Guardar referencia al producto
-  card.dataset.prodId = p.id;
-  // Badge de producto cargado
-  const badge = card.querySelector('.trat-prod-badge');
-  if (badge) { badge.textContent = '✓ '+p.nombre; badge.style.display = 'inline-block'; }
-  // Botón para cambiar producto
-  const btnCat = card.querySelector('.btn-cat-trat');
-  if (btnCat) btnCat.textContent = '🔄 Cambiar producto';
-  toast('✓ '+p.nombre+' cargado al tratamiento');
+  const n = parseInt(targetId.replace('trat-',''));
+  const cont = card.querySelector('.tc-prods');
+  cont.insertBefore(buildProdRow(n, {
+    prodId: p.id, nombre: p.nombre, ia: p.ia || '', conc: p.conc || '',
+    dosis: '', unidadDosis: 'mL/ha', precio: '', unidadPrecio: 'USD/L', extra: ''
+  }), cont.querySelector('.btn-cat-trat'));
+  recalcTrat(n);
+  toast('✓ ' + p.nombre + ' agregado al tratamiento');
 }
 
 // ===================== MEDIDAS =====================
@@ -6422,7 +6386,7 @@ const EXTRA_FIELD_CONFIG = {
 };
 
 // Actualiza el panel de cálculo de un tratamiento
-function recalcTrat(n) {
+function _recalcTratLegacy(n) {
   const card = document.getElementById('trat-'+n);
   if (!card) return;
   const inputs   = card.querySelectorAll('input.fi');
@@ -6503,7 +6467,7 @@ function recalcTrat(n) {
 
 
 // Actualiza el panel de cálculo de un tratamiento
-function recalcTrat(n) {
+function _recalcTratLegacy(n) {
   const card = document.getElementById('trat-'+n);
   if (!card) return;
   const inputs = card.querySelectorAll('input.fi');
@@ -7797,69 +7761,148 @@ function toast(msg) {
 
 // Add treatment to protocol form
 let tratCount = 0;
-function addTrat() {
-  tratCount++;
-  const list = document.getElementById('trat-list-items');
-  if (!list) return;
-  const colors = ['#1b5e20','#1565c0','#e65100','#6a1b9a','#00695c','#f57f17','#c62828','#00838f'];
-  const color = colors[(tratCount-1) % colors.length];
-  const dosisOpts = medidasDosisOptions('mL/ha');
-  const costoOpts = medidasCostoOptions('USD/L');
-  const n = tratCount;
+// ── Tratamientos con varios productos ─────────────────────────────────────────
+// Un tratamiento guarda: productos:[{prodId,nombre,ia,conc,dosis,unidadDosis,precio,unidadPrecio,extra}]
+// y, por compatibilidad con informes/vistas, un resumen (nombre, ia, conc, dosis…) derivado de los productos.
+function _escAttr(v) { return String(v==null?'':v).replace(/&/g,'&amp;').replace(/"/g,'&quot;').replace(/</g,'&lt;').replace(/>/g,'&gt;'); }
+
+// Lee los productos de un tratamiento guardado (formato nuevo o formato viejo de un solo producto)
+function tratProductos(t) {
+  if (Array.isArray(t.productos) && t.productos.length) return t.productos;
+  if (t.nombre) return [{ prodId: t.prodId||'', nombre:t.nombre, ia:t.ia||'', conc:t.conc||'', dosis:t.dosis||'', unidadDosis:t.unidadDosis||'mL/ha', precio:t.precio||'', unidadPrecio:t.unidadPrecio||'USD/L', extra:t.extra||'' }];
+  return [];
+}
+
+function buildProdRow(n, pr) {
+  const div = document.createElement('div');
+  div.className = 'tp';
+  div.dataset.prodId = pr.prodId || '';
+  div.dataset.nombre = pr.nombre || '';
+  div.dataset.ia = pr.ia || '';
+  div.dataset.conc = pr.conc || '';
+  div.style.cssText = 'border:1.5px solid var(--bd);border-radius:9px;padding:11px 13px;background:#fff;min-width:0;';
+  div.innerHTML = `
+    <div style="display:flex;align-items:center;gap:8px;margin-bottom:10px;">
+      <span class="trat-prod-badge" style="font-size:11px;font-weight:700;background:var(--gl);color:var(--gd);padding:2px 10px;border-radius:20px;border:1px solid var(--gb);">✓ ${_escAttr(pr.nombre)}</span>
+      <span style="font-size:11px;color:var(--tl);flex:1;">${_escAttr(pr.ia)}${pr.conc ? ' · ' + _escAttr(pr.conc) : ''}</span>
+      <button class="btn bd2 bs" title="Quitar producto" onclick="removeProdRow(this,${n})">✕</button>
+    </div>
+    <div style="display:grid;grid-template-columns:1fr;gap:11px;">
+      <div class="fgrp"><label class="fl">Dosis <span class="req">*</span></label>
+        <div class="iuw">
+          <input class="fi tp-dosis" type="number" value="${_escAttr(pr.dosis)}" placeholder="ej. 50" oninput="recalcTrat(${n})">
+          <select class="us tp-udosis" onchange="recalcTrat(${n})">${medidasDosisOptions(pr.unidadDosis || 'mL/ha')}</select>
+        </div></div>
+      <div class="fgrp"><label class="fl">Precio unitario <span class="req">*</span></label>
+        <div class="iuw">
+          <input class="fi tp-precio" type="number" value="${_escAttr(pr.precio)}" placeholder="ej. 60" step="0.01" oninput="recalcTrat(${n})">
+          <select class="us tp-uprecio" onchange="recalcTrat(${n})">${medidasCostoOptions(pr.unidadPrecio || 'USD/L')}</select>
+        </div></div>
+    </div>
+    <div class="extra-wrap" style="display:none;margin-top:10px;">
+      <div style="background:var(--skyl);border:1px solid #90caf9;border-radius:8px;padding:10px 14px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
+        <div style="font-size:12px;color:var(--sky);flex:1;"><span class="extra-icon">🌱</span> <span class="extra-hint">dato requerido para calcular costo/ha</span></div>
+        <div style="display:flex;align-items:center;gap:7px;flex-shrink:0;">
+          <label class="extra-label" style="font-size:12px;font-weight:600;color:var(--sky);">Dato extra:</label>
+          <input class="fi extra-input" type="number" value="${_escAttr(pr.extra)}" placeholder="ej. 60" style="width:100px;" oninput="recalcTrat(${n})">
+          <span class="extra-unit" style="font-size:12px;color:var(--sky);font-weight:600;">kg/ha</span>
+        </div>
+      </div>
+    </div>
+    <div class="tp-costo" style="font-size:12px;color:var(--tl);margin-top:8px;text-align:right;"></div>`;
+  return div;
+}
+
+function buildTratCard(n, color, productos) {
   const div = document.createElement('div');
   div.className = 'tc';
   div.id = 'trat-'+n;
   div.innerHTML = `
     <div class="tc-hd">
       <div class="tc-badge" style="background:${color}">T${n}</div>
-      <div style="font-weight:700;font-size:13px;flex:1;">Tratamiento ${n}</div>
-      <button class="btn bo bs btn-cat-trat" onclick="_tratDestino='trat-'+${n};_catModalMode='trat';openMo('mo-cat')">🔍 Catálogo</button>
+      <div class="tc-title" style="font-weight:700;font-size:13px;flex:1;">Tratamiento ${n}</div>
       <button class="btn bd2 bs" onclick="document.getElementById('trat-${n}').remove();toast('Tratamiento T${n} eliminado')">✕ Eliminar</button>
     </div>
     <div class="tc-body">
-      <div class="g5" style="gap:11px;margin-bottom:12px;">
-        <div class="fgrp" style="grid-column:1/-1;">
-          <span class="trat-prod-badge" style="display:none;font-size:11px;font-weight:700;background:var(--gl);color:var(--gd);padding:2px 10px;border-radius:20px;border:1px solid var(--gb);"></span>
-        </div>
-        <div class="fgrp"><label class="fl">Nombre comercial <span class="req">*</span></label>
-          <input class="fi trat-nombre" type="text" placeholder="Seleccioná desde catálogo →"></div>
-        <div class="fgrp"><label class="fl">Ingrediente activo</label>
-          <input class="fi trat-ia" type="text" placeholder="Auto-completado desde catálogo"></div>
-        <div class="fgrp"><label class="fl">Concentración</label>
-          <input class="fi trat-conc" type="text" placeholder="Auto-completado desde catálogo"></div>
-        <div class="fgrp"><label class="fl">Dosis <span class="req">*</span></label>
-          <div class="iuw">
-            <input class="fi" type="number" placeholder="ej. 50" oninput="recalcTrat(${n})">
-            <select class="us" onchange="recalcTrat(${n})">${dosisOpts}</select>
-          </div>
-        </div>
-        <div class="fgrp"><label class="fl">Precio unitario <span class="req">*</span></label>
-          <div class="iuw">
-            <input class="fi" type="number" placeholder="ej. 60" step="0.01" oninput="recalcTrat(${n})">
-            <select class="us" onchange="recalcTrat(${n})">${costoOpts}</select>
-          </div>
-        </div>
+      <div class="tc-prods" style="display:grid;grid-template-columns:repeat(auto-fill,minmax(250px,1fr));gap:10px;margin-bottom:10px;align-items:stretch;">
+        <button class="btn bo btn-cat-trat" style="min-height:110px;justify-content:center;flex-direction:column;gap:6px;border-style:dashed;" onclick="_tratDestino='trat-'+${n};_catModalMode='trat';openMo('mo-cat')"><span style="font-size:20px;">➕</span>Agregar producto<br>del catálogo</button>
       </div>
-      <div class="extra-wrap" style="display:none;margin-bottom:10px;">
-        <div style="background:var(--skyl);border:1px solid #90caf9;border-radius:8px;padding:10px 14px;display:flex;align-items:center;gap:12px;flex-wrap:wrap;">
-          <div style="font-size:12px;color:var(--sky);flex:1;">
-            <span class="extra-icon">🌱</span>
-            <span class="extra-hint">dato requerido para calcular costo/ha</span>
-          </div>
-          <div style="display:flex;align-items:center;gap:7px;flex-shrink:0;">
-            <label class="extra-label" style="font-size:12px;font-weight:600;color:var(--sky);">Dato extra:</label>
-            <input class="fi extra-input" type="number" placeholder="ej. 60" style="width:100px;" oninput="recalcTrat(${n})">
-            <span class="extra-unit" style="font-size:12px;color:var(--sky);font-weight:600;">kg/ha</span>
-          </div>
-        </div>
+      <div class="tc-total" style="display:flex;justify-content:space-between;align-items:center;background:var(--gp);border:1px solid var(--bd);border-radius:8px;padding:9px 13px;font-size:12px;color:var(--tm);">
+        <span class="tc-total-lbl">Sin productos todavía</span><strong class="tc-total-val" style="font-size:14px;color:var(--gd);"></strong>
       </div>
-      <div class="tc-usd-note" style="display:none;background:#fff8e1;border:1px solid #f9a825;border-radius:8px;padding:8px 13px;margin-bottom:10px;align-items:center;gap:10px;flex-wrap:wrap;">
+      <div class="tc-usd-note" style="display:none;background:#fff8e1;border:1px solid #f9a825;border-radius:8px;padding:8px 13px;margin-top:10px;align-items:center;gap:10px;flex-wrap:wrap;">
         <span style="font-size:12px;color:#f57f17;">💵 Precio en USD · Tipo de cambio: <strong id="tc-usd-display-${n}">${TIPO_CAMBIO_USD}</strong> Bs/USD</span>
         <button class="btn bo bs" onclick="cambiarTipoCambio(${n})" style="padding:3px 10px;font-size:11px;">Ajustar TC</button>
       </div>
     </div>`;
-  list.appendChild(div);
-  toast('Tratamiento T'+n+' agregado');
+  const cont = div.querySelector('.tc-prods');
+  const addBtn = cont.querySelector('.btn-cat-trat');
+  (productos||[]).forEach(pr => cont.insertBefore(buildProdRow(n, pr), addBtn));
+  return div;
+}
+
+function addTrat() {
+  tratCount++;
+  const list = document.getElementById('trat-list-items');
+  if (!list) return;
+  const colors = ['#1b5e20','#1565c0','#e65100','#6a1b9a','#00695c','#f57f17','#c62828','#00838f'];
+  const color = colors[(tratCount-1) % colors.length];
+  list.appendChild(buildTratCard(tratCount, color, []));
+  toast('Tratamiento T'+tratCount+' agregado');
+}
+
+function removeProdRow(btn, n) {
+  btn.closest('.tp')?.remove();
+  recalcTrat(n);
+}
+
+// Recalcula costo por producto, total del tratamiento y título de la tarjeta
+function recalcTrat(n) {
+  const card = document.getElementById('trat-'+n);
+  if (!card) return;
+  const rows = card.querySelectorAll('.tp');
+  let total = 0, pendientes = 0, hayUSD = false;
+  const nombres = [];
+  rows.forEach(row => {
+    nombres.push(row.dataset.nombre);
+    const dosis  = parseFloat(row.querySelector('.tp-dosis')?.value) || 0;
+    const ud     = row.querySelector('.tp-udosis')?.value || '';
+    const precio = parseFloat(row.querySelector('.tp-precio')?.value) || 0;
+    const up     = row.querySelector('.tp-uprecio')?.value || '';
+    if (up.startsWith('USD')) hayUSD = true;
+    const cfg = EXTRA_FIELD_CONFIG[tipoDosis(ud)];
+    const wrap = row.querySelector('.extra-wrap'), inp = row.querySelector('.extra-input');
+    if (wrap) {
+      wrap.style.display = cfg ? 'block' : 'none';
+      if (cfg) {
+        wrap.querySelector('.extra-label').textContent = cfg.label + ':';
+        wrap.querySelector('.extra-unit').textContent = cfg.unit;
+        wrap.querySelector('.extra-hint').textContent = cfg.hint;
+        wrap.querySelector('.extra-icon').textContent = cfg.icon;
+        inp.placeholder = cfg.placeholder;
+      }
+    }
+    const extra = inp ? parseFloat(inp.value) || 0 : 0;
+    const out = row.querySelector('.tp-costo');
+    if (!dosis || !precio) { out.textContent = 'Ingresá dosis y precio para ver el costo'; pendientes++; return; }
+    const res = calcularCostoTrat(dosis, ud, precio, up, extra);
+    if (res.error) { out.textContent = res.error; pendientes++; return; }
+    if (res.costoPorHa == null) { out.textContent = 'Completá el dato extra para calcular el costo'; pendientes++; return; }
+    total += res.costoPorHa;
+    out.textContent = 'Costo: ' + res.costoPorHa.toFixed(2) + ' Bs/ha (' + (res.costoPorHa / TIPO_CAMBIO_USD).toFixed(2) + ' USD/ha)';
+  });
+  const usdNote = card.querySelector('.tc-usd-note');
+  if (usdNote) usdNote.style.display = hayUSD ? 'flex' : 'none';
+  const lbl = card.querySelector('.tc-total-lbl'), val = card.querySelector('.tc-total-val');
+  if (lbl && val) {
+    if (!rows.length) { lbl.textContent = 'Sin productos todavía'; val.textContent = ''; }
+    else {
+      lbl.textContent = 'Costo total del tratamiento (' + rows.length + ' producto' + (rows.length>1?'s':'') + ')' + (pendientes ? ' · ' + pendientes + ' sin completar' : '');
+      val.textContent = total.toFixed(2) + ' Bs/ha · ' + (total / TIPO_CAMBIO_USD).toFixed(2) + ' USD/ha';
+    }
+  }
+  const title = card.querySelector('.tc-title');
+  if (title) title.textContent = nombres.length ? nombres.join(' + ') : 'Tratamiento ' + n;
 }
 
 function cambiarTipoCambio(n) {
@@ -8787,21 +8830,33 @@ function _recolectarFormProto() {
   let tratIdx = 1;
   tratDivs.forEach((div, idx) => {
     if (idx === 0) { trats.push({ id: 'T1', label: 'T1', nombre: 'Control', tipo: 'control', dosis: '', precio: '', costoHa: 0 }); return; }
-    const inputs  = div.querySelectorAll('input.fi');
-    const selects = div.querySelectorAll('select.us');
-    const nombreTrat = inputs[0]?.value?.trim();
-    if (!nombreTrat) return;
+    const productos = [...div.querySelectorAll('.tp')].map(row => ({
+      prodId:       row.dataset.prodId || '',
+      nombre:       row.dataset.nombre || '',
+      ia:           row.dataset.ia || '',
+      conc:         row.dataset.conc || '',
+      dosis:        row.querySelector('.tp-dosis')?.value || '',
+      unidadDosis:  row.querySelector('.tp-udosis')?.value || '',
+      precio:       row.querySelector('.tp-precio')?.value || '',
+      unidadPrecio: row.querySelector('.tp-uprecio')?.value || '',
+      extra:        row.querySelector('.extra-input')?.value || '',
+    }));
+    if (!productos.length) return;
     const tLabel = 'T' + (tratIdx++ + 1);
+    const unico = productos.length === 1;
+    const join = (k) => productos.map(x => x[k]).filter(Boolean).join(' + ');
+    // Resumen compatible con informes/vistas que leen un solo producto por tratamiento
     trats.push({
       id: tLabel,
       label: tLabel,
-      nombre:       nombreTrat,
-      ia:           inputs[1]?.value?.trim() || '',
-      conc:         inputs[2]?.value?.trim() || '',
-      dosis:        inputs[3]?.value || '',
-      unidadDosis:  selects[0]?.value || '',
-      precio:       inputs[4]?.value || '',
-      unidadPrecio: selects[1]?.value || '',
+      productos,
+      nombre:       join('nombre'),
+      ia:           join('ia'),
+      conc:         join('conc'),
+      dosis:        unico ? productos[0].dosis : productos.map(x => (x.dosis||'—') + ' ' + (x.unidadDosis||'')).join(' + '),
+      unidadDosis:  unico ? productos[0].unidadDosis : '',
+      precio:       unico ? productos[0].precio : '',
+      unidadPrecio: unico ? productos[0].unidadPrecio : '',
     });
   });
 
@@ -10177,6 +10232,7 @@ document.querySelectorAll('.ni').forEach(btn => {
 // ===================== INIT =====================
 injectTiposCSS();
 const _hayDatos = cargarDatos(); // Cargar datos guardados ANTES de renderizar
+if (_IS_LOCAL_DEV && window.DEV_BLOQUES) Object.assign(BLOQUES_PROTO, window.DEV_BLOQUES); // solo pruebas locales
 
 // ── Arranque async: verificar sesión Supabase + cargar datos ──────────────
 async function initApp() {
