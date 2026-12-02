@@ -2131,6 +2131,7 @@ async function doLogin() {
     currentRol  = userObj.rol;
     // Cargar permisos desde Supabase antes de aplicar sesión
     await cargarPermisosDesdeSupabase();
+    await cargarUsuariosDesdeSupabase();
     closeMo('mo-login');
     applySession();
     toast('✓ Bienvenido, ' + userObj.nombre.split(' ')[0] + '!');
@@ -9848,6 +9849,31 @@ async function sbGetProfile(userId) {
   } catch(e) { console.warn('sbGetProfile error:', e); return null; }
 }
 
+// Cargar la lista de usuarios desde la tabla profiles (para que "Técnico responsable", etc.
+// funcionen igual en cualquier navegador y no dependan de la copia local de cada equipo).
+// Requiere que la política de lectura de profiles permita a los usuarios autenticados ver los perfiles.
+async function cargarUsuariosDesdeSupabase() {
+  try {
+    const rows = await sbSelect('profiles', 'select=*');
+    if (!rows || !rows.length) return false;
+    rows.forEach(pr => {
+      if (!pr || !pr.id) return;
+      const rol = normalizeRol(pr.rol || 'tec');
+      const idx = USUARIOS.findIndex(u => u.id === pr.id);
+      const merged = {
+        id: pr.id,
+        nombre: pr.nombre || (idx >= 0 ? USUARIOS[idx].nombre : '') || pr.email || '',
+        email: pr.email || (idx >= 0 ? USUARIOS[idx].email : '') || '',
+        rol,
+        centers: Array.isArray(pr.centers) ? pr.centers : (idx >= 0 ? (USUARIOS[idx].centers || []) : []),
+      };
+      if (idx >= 0) USUARIOS[idx] = { ...USUARIOS[idx], ...merged };
+      else USUARIOS.push(merged);
+    });
+    return true;
+  } catch (e) { console.warn('cargarUsuariosDesdeSupabase error:', e); return false; }
+}
+
 // Crear usuario via Edge Function (necesita service role — delegado al backend)
 async function sbCreateAuthUser(email, password, nombre, rol, centers) {
   try {
@@ -10330,6 +10356,7 @@ async function initApp() {
         currentRol = currentUser.rol;
         // Cargar permisos desde Supabase antes de aplicar sesión
         await cargarPermisosDesdeSupabase();
+        await cargarUsuariosDesdeSupabase();
         applySession();
         console.log('✓ Sesión restaurada:', currentUser.nombre);
       } else {
