@@ -1590,6 +1590,7 @@ let CULTIVOS = [];
 let CATALOGO = [];
 let BITACORA = []; // Bitácora de aplicaciones en campo
 let USUARIOS = [];
+const MUESTRAS_POR_UE = 3; // muestras por unidad experimental en variables numéricas
 let PLUVIOMETROS = []
 let LLUVIA_REGISTROS = []
 
@@ -3831,7 +3832,7 @@ function renderNivel3(proto, container) {
   const trat = proto.trats[ti] || {};
 
   // Campo por variable
-  // ── 5 muestras + promedio ──────────────────────────────────────────────────
+  // ── 3 muestras + promedio ──────────────────────────────────────────────────
   const savedMuestras = (done && PARC_DATA[evalKey] && PARC_DATA[evalKey].muestras) ? PARC_DATA[evalKey].muestras : {};
   const savedObs      = (done && PARC_DATA[evalKey]) ? (PARC_DATA[evalKey].obs || '') : '';
   const savedFotos    = (done && PARC_DATA[evalKey]) ? (PARC_DATA[evalKey].fotos || []) : [];
@@ -3992,9 +3993,11 @@ function renderNivel3(proto, container) {
       </div>`;
     }
 
-    // Numéricas genéricas: 5 muestras + promedio
+    // Numéricas genéricas: 3 muestras + promedio (si hay una evaluación vieja con más muestras, se conservan)
     const ph = nm.toLowerCase().includes('rend')?'3020':nm.toLowerCase().includes('nódul')?'8':nm.toLowerCase().includes('cloro')?'42':nm.toLowerCase().includes('raíz')?'12':nm.toLowerCase().includes('peso')?'180':'0';
-    const mArr = vm.valores || ['','','','',''];
+    const mArr = vm.valores || [];
+    let _ultimo = -1; mArr.forEach((x,i) => { if (x !== '' && x != null) _ultimo = i; });
+    const nM = Math.max(MUESTRAS_POR_UE, _ultimo + 1);
     const avg  = vm.promedio !== undefined ? vm.promedio : '';
     const savedFechaN = (done && PARC_DATA[evalKey] && PARC_DATA[evalKey][nm+'__fecha']) ? PARC_DATA[evalKey][nm+'__fecha'] : '';
     return `<div class="fgrp fgr" style="background:var(--si);border-radius:8px;padding:10px 12px;margin-bottom:8px;" data-var="${nm}">
@@ -4006,14 +4009,10 @@ function renderNivel3(proto, container) {
         </label>
         <div id="eval-fotos-var-${nm.replace(/[^a-z0-9]/gi,'_')}" style="display:flex;gap:4px;flex-wrap:wrap;"></div>
       </div>
-      <div style="display:grid;grid-template-columns:repeat(5,1fr) 1fr;gap:6px;align-items:center;margin-top:4px;">
-        <div style="text-align:center;font-size:10px;color:var(--tl);font-weight:600;">M1</div>
-        <div style="text-align:center;font-size:10px;color:var(--tl);font-weight:600;">M2</div>
-        <div style="text-align:center;font-size:10px;color:var(--tl);font-weight:600;">M3</div>
-        <div style="text-align:center;font-size:10px;color:var(--tl);font-weight:600;">M4</div>
-        <div style="text-align:center;font-size:10px;color:var(--tl);font-weight:600;">M5</div>
+      <div style="display:grid;grid-template-columns:repeat(${nM},1fr) 1fr;gap:6px;align-items:center;margin-top:4px;">
+        ${Array.from({length:nM},(_,i)=>`<div style="text-align:center;font-size:10px;color:var(--tl);font-weight:600;">M${i+1}</div>`).join('')}
         <div style="text-align:center;font-size:10px;color:var(--gm);font-weight:700;">Promedio</div>
-        ${[0,1,2,3,4].map(i=>`<input class="fi eval-muestra-input" type="number" placeholder="${ph}" value="${mArr[i]}" data-var="${nm}" data-idx="${i}" style="text-align:center;" oninput="recalcPromedio('${nm}')">`).join('')}
+        ${Array.from({length:nM},(_,i)=>i).map(i=>`<input class="fi eval-muestra-input" type="number" placeholder="${ph}" value="${mArr[i] ?? ''}" data-var="${nm}" data-idx="${i}" style="text-align:center;" oninput="recalcPromedio('${nm}')">`).join('')}
         <div id="avg-${nm.replace(/[^a-z0-9]/gi,'_')}" style="background:var(--gl);border:1px solid var(--gb);border-radius:6px;padding:6px;text-align:center;font-weight:700;color:var(--gm);font-size:13px;">${avg !== '' ? avg : '—'}</div>
       </div>
     </div>`;
@@ -4191,7 +4190,7 @@ function renderNivel3(proto, container) {
 
           <div style="border-top:1px solid var(--bd);padding-top:12px;margin-bottom:8px;">
             <div style="font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:0.8px;color:var(--tm);margin-bottom:4px;">Variables del protocolo (${bucket.vars.length})</div>
-            <div style="font-size:11px;color:var(--tl);margin-bottom:10px;">🔢 Para variables numéricas, ingresá las <strong>5 muestras</strong> de la unidad experimental — el promedio se calcula automáticamente.</div>
+            <div style="font-size:11px;color:var(--tl);margin-bottom:10px;">🔢 Para variables numéricas, ingresá las <strong>${MUESTRAS_POR_UE} muestras</strong> de la unidad experimental — el promedio se calcula automáticamente.</div>
             <div id="eval-vars-container">
               ${bucket.vars.map(makeSampleBlock).join('')}
             </div>
