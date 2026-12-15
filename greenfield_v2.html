@@ -2133,6 +2133,7 @@ async function doLogin() {
     // Cargar permisos desde Supabase antes de aplicar sesión
     await cargarPermisosDesdeSupabase();
     await cargarUsuariosDesdeSupabase();
+    await cargarColecciones();
     closeMo('mo-login');
     applySession();
     toast('✓ Bienvenido, ' + userObj.nombre.split(' ')[0] + '!');
@@ -9922,6 +9923,176 @@ async function sincronizarSupabase(data) {
   } catch(e) { console.warn('Error sincronizando con Supabase:', e); }
 }
 
+// ── Colecciones compartidas (una fila por registro) ───────────────────────────
+// Lluvias, pluviómetros, bitácora, aplicaciones, cultivos, campañas, centers,
+// medidas, tipos de ensayo y notificaciones. Antes solo vivían en el navegador de
+// cada persona. Ahora se suben/leen de Supabase (tablas con id, data jsonb, proto_id).
+// Para detectar cambios y borrados se guarda una "foto" (id → JSON) de lo último sincronizado.
+const _SYNC_SNAP_KEY = 'gf_sync_snap_v1';
+const _colCargada = {};
+let _ultimaRefrescoCols = 0;
+
+function _arrCol(tabla, getArr) {
+  return {
+    t: tabla,
+    toItems: () => getArr().map(x => ({ id: x.id, data: x })),
+    fromItems: items => { const a = getArr(); a.splice(0, Infinity, ...items.map(i => i.data)); },
+  };
+}
+function _objCol(tabla, getObj) {
+  return {
+    t: tabla,
+    toItems: () => Object.entries(getObj()).map(([k, v]) => ({ id: k, data: v })),
+    fromItems: items => {
+      const o = getObj();
+      Object.keys(o).forEach(k => delete o[k]);
+      items.forEach(i => { o[i.id] = i.data; });
+    },
+  };
+}
+const SYNC_COLS = [
+  _arrCol('pluviometros',     () => PLUVIOMETROS),
+  _arrCol('lluvia_registros', () => LLUVIA_REGISTROS),
+  _arrCol('bitacora',         () => BITACORA),
+  _arrCol('cultivos',         () => CULTIVOS),
+  _arrCol('centers',          () => CENTERS_DATA),
+  _arrCol('medidas',          () => MEDIDAS),
+  _arrCol('tipos_ensayo',     () => TIPOS_ENSAYO),
+  _objCol('campanas',         () => CAMPS),
+  {
+    // APLICACIONES[protoId] = [ {id, ...} ]  → una fila por aplicación, con proto_id
+    t: 'aplicaciones', proto: true,
+    toItems: () => {
+      const out = [];
+      Object.entries(APLICACIONES).forEach(([pid, lista]) => (lista || []).forEach(a => {
+        if (!a.id) a.id = 'aplic-' + Date.now() + '-' + Math.random().toString(36).slice(2, 7);
+        out.push({ id: a.id, proto_id: pid, data: a });
+      }));
+      return out;
+    },
+    fromItems: items => {
+      Object.keys(APLICACIONES).forEach(k => delete APLICACIONES[k]);
+      items.forEach(i => { (APLICACIONES[i.proto_id] = APLICACIONES[i.proto_id] || []).push(i.data); });
+      Object.values(APLICACIONES).forEach(l => l.sort((a, b) =>
+        ((b.fecha || '') + (b.hora || '') + b.id).localeCompare((a.fecha || '') + (a.hora || '') + a.id)));
+    },
+  },
+  {
+    // Notificaciones: un solo registro de configuración
+    t: 'config_app',
+    toItems: () => [{ id: 'notif_state', data: NOTIF_STATE }],
+    fromItems: items => {
+      const it = items.find(i => i.id === 'notif_state');
+      if (it) { Object.keys(NOTIF_STATE).forEach(k => delete NOTIF_STATE[k]); Object.assign(NOTIF_STATE, it.data); }
+    },
+  },
+];
+
+function _snapGet() { try { return JSON.parse(localStorage.getItem(_SYNC_SNAP_KEY) || '{}'); } catch (e) { return {}; } }
+function _snapSet(s) { try { localStorage.setItem(_SYNC_SNAP_KEY, JSON.stringify(s)); } catch (e) {} }
+
+async function sincronizarColecciones() {
+  if (!_sbSessionToken) return;              // sin sesión no se escribe nada
+  const snapAll = _snapGet();
+  let huboCambio = false;
+  for (const col of SYNC_COLS) {
+    try {
+      const snap = snapAll[col.t] || {};
+      const items = col.toItems();
+      const ids = new Set(items.map(i => i.id));
+      const cambiados = items.filter(i => snap[i.id] !== JSON.stringify(i.data));
+      const borrados = _colCargada[col.t] ? Object.keys(snap).filter(id => !ids.has(id)) : [];
+
+      for (let i = 0; i < cambiados.length; i += 200) {
+        const lote = cambiados.slice(i, i + 200);
+        const rows = lote.map(it => {
+          const r = { id: it.id, data: it.data, updated_at: new Date().toISOString() };
+          if (col.proto) r.proto_id = it.proto_id;
+          return r;
+        });
+        const r = await fetch(`${SB_URL}/rest/v1/${col.t}`, {
+          method: 'POST',
+          headers: _sbHeaders({ 'Prefer': 'resolution=merge-duplicates' }),
+          body: JSON.stringify(rows),
+        });
+        if (!r.ok) { console.warn(`sync ${col.t} error:`, await r.text()); break; }
+        lote.forEach(it => { snap[it.id] = JSON.stringify(it.data); });
+        huboCambio = true;
+      }
+      for (let i = 0; i < borrados.length; i += 100) {
+        const lote = borrados.slice(i, i + 100);
+        const lista = lote.map(id => '"' + String(id).replace(/"/g, '') + '"').join(',');
+        const r = await fetch(`${SB_URL}/rest/v1/${col.t}?id=in.(${encodeURIComponent(lista)})`, {
+          method: 'DELETE', headers: _sbHeaders(),
+        });
+        if (!r.ok) { console.warn(`sync delete ${col.t} error:`, await r.text()); break; }
+        lote.forEach(id => { delete snap[id]; });
+        huboCambio = true;
+      }
+      snapAll[col.t] = snap;
+    } catch (e) { console.warn('sincronizarColecciones', col.t, e); }
+  }
+  if (huboCambio) _snapSet(snapAll);
+}
+
+// Lee las tablas y mezcla con lo local:
+//  - lo que está en la base manda (excepto una edición local aún no subida);
+//  - lo creado en este navegador y todavía no subido se conserva (y se sube);
+//  - lo que ya se había sincronizado y ya no está en la base = lo borró otra persona.
+async function cargarColecciones() {
+  if (!_sbSessionToken) return false;
+  const snapAll = _snapGet();
+  let alguna = false, cambio = false;
+  for (const col of SYNC_COLS) {
+    try {
+      const rows = await sbSelect(col.t, 'select=id,data' + (col.proto ? ',proto_id' : ''));
+      if (!Array.isArray(rows)) continue;     // tabla no existe o sin permiso: se deja todo como está
+      const snap = snapAll[col.t] || {};
+      if (!rows.length && Object.keys(snap).length) continue; // vacío sospechoso (permisos): no borrar lo local
+      const local = col.toItems();
+      const dbMap = new Map(rows.map(r => [r.id, r]));
+      const final = [];
+      const usados = new Set();
+      local.forEach(it => {
+        const r = dbMap.get(it.id);
+        if (r) {
+          const sucio = snap[it.id] !== undefined && snap[it.id] !== JSON.stringify(it.data);
+          final.push(sucio ? it : { id: r.id, proto_id: r.proto_id, data: r.data });
+          if (!sucio) snap[it.id] = JSON.stringify(r.data);
+          usados.add(it.id);
+        } else if (snap[it.id] === undefined) {
+          final.push(it);                     // creado aquí, aún no subido
+        } else {
+          delete snap[it.id];                 // lo borró otra persona
+        }
+      });
+      rows.forEach(r => {
+        if (usados.has(r.id)) return;
+        final.push({ id: r.id, proto_id: r.proto_id, data: r.data });
+        snap[r.id] = JSON.stringify(r.data);
+      });
+      const antes = JSON.stringify(local.map(i => i.data));
+      col.fromItems(final);
+      if (JSON.stringify(col.toItems().map(i => i.data)) !== antes) cambio = true;
+      snapAll[col.t] = snap;
+      _colCargada[col.t] = true;
+      alguna = true;
+    } catch (e) { console.warn('cargarColecciones', col.t, e); }
+  }
+  _snapSet(snapAll);
+  if (cambio) guardarDatos();                 // guarda copia local y sube lo pendiente
+  if (cambio) { try { if (document.getElementById('pg-lluvias')?.classList.contains('active')) renderLluviasPage(); } catch (e) {} }
+  return alguna && cambio;
+}
+
+// Refresco al volver a la pestaña (máx. una vez por minuto)
+document.addEventListener('visibilitychange', async () => {
+  if (document.visibilityState !== 'visible' || !_sbSessionToken) return;
+  if (Date.now() - _ultimaRefrescoCols < 60000) return;
+  _ultimaRefrescoCols = Date.now();
+  await cargarColecciones();
+});
+
 // ── Cargar desde Supabase ─────────────────────────────────────────────────────
 async function cargarDesdeSupabase() {
   try {
@@ -9993,7 +10164,7 @@ function guardarDatos() {
     localStorage.setItem(LS_KEY, JSON.stringify(data));
     // Sincronizar con Supabase con debounce de 2s para no saturar
     if (_sbSyncTimer) clearTimeout(_sbSyncTimer);
-    _sbSyncTimer = setTimeout(() => sincronizarSupabase(data), 2000);
+    _sbSyncTimer = setTimeout(() => { sincronizarSupabase(data); sincronizarColecciones(); }, 2000);
   } catch(e) { console.error('No se pudo guardar:', e); toast('⚠ Error al guardar: ' + e.message); }
 }
 
@@ -10368,7 +10539,8 @@ async function initApp() {
 
     // 2. Cargar datos desde Supabase
     const sbLoaded = await cargarDesdeSupabase();
-    if (sbLoaded) {
+    const colsCambiaron = await cargarColecciones();
+    if (sbLoaded || colsCambiaron) {
       recalcProtoStats();
       if (typeof renderProtocolos === 'function') renderProtocolos();
       if (typeof renderCatalogo   === 'function') renderCatalogo();
