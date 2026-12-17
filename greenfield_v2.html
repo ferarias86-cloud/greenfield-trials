@@ -1677,9 +1677,6 @@ function renderLluviasPage() {
   const _ucLluv = getUserCenters();
   const pluvs = PLUVIOMETROS.filter(p => p.activo && _ucLluv.includes(p.center));
 
-  // Últimos 10 registros
-  const recent = LLUVIA_REGISTROS.slice().sort((a,b) => b.fecha.localeCompare(a.fecha)).slice(0,20);
-
   el.innerHTML = `
     <div class="sh">
       <div><div class="sh-t">Registro de lluvias</div><div class="sh-d">Pluviómetros activos · ${PLUVIOMETROS.filter(p=>p.activo).length} puntos de medición</div></div>
@@ -1720,19 +1717,226 @@ function renderLluviasPage() {
       </div>
     </div>
 
-    <!-- MAPA DE PUNTOS (dinámico por centers accesibles) -->
-    <div class="${_ucLluv.length===1?'':'g2'}" style="margin-bottom:18px;">
-      ${CENTERS_DATA.filter(c=>_ucLluv.includes(c.id)).map(c=>`
+    <div id="lluv-analisis"></div>`;
+  renderLluviasAnalisis();
+  // Populate técnico dropdown after render
+  populateTecSelect('lluv-tec', _ucLluv.length === 1 ? _ucLluv[0] : '', currentUser ? currentUser.nombre : '');
+}
+
+// ── Filtros, estadísticas mensuales y gráficas de lluvia ─────────────────────
+const _MESES_ES = ['Enero','Febrero','Marzo','Abril','Mayo','Junio','Julio','Agosto','Septiembre','Octubre','Noviembre','Diciembre'];
+const _MESES_CORTO = ['Ene','Feb','Mar','Abr','May','Jun','Jul','Ago','Sep','Oct','Nov','Dic'];
+const _LLUV_COLORES = ['#1976d2','#398143','#f57f17','#8e24aa','#00838f'];
+let _lluvF = { center: null, pluv: 'all', anio: null, mes: 'all' };
+
+function setLluvF(k, v) {
+  _lluvF[k] = v;
+  if (k === 'center') _lluvF.pluv = 'all';
+  renderLluviasAnalisis();
+}
+function eliminarLluvia(id) {
+  const r = LLUVIA_REGISTROS.find(x => x.id === id);
+  if (!r || !confirm('¿Eliminar este registro de lluvia (' + r.fecha + ', ' + r.mm + ' mm)?')) return;
+  LLUVIA_REGISTROS = LLUVIA_REGISTROS.filter(x => x.id !== id);
+  guardarDatos();
+  renderLluviasAnalisis();
+  toast('Registro eliminado');
+}
+
+// Estadística mensual de un conjunto de pluviómetros para un año.
+// Total del mes = promedio entre pluviómetros (de los que midieron ese mes) de su suma mensual.
+function _lluvMeses(pluvIds, anio) {
+  const out = [];
+  for (let m = 0; m < 12; m++) {
+    const pref = anio + '-' + String(m + 1).padStart(2, '0');
+    const recs = LLUVIA_REGISTROS.filter(r => pluvIds.has(r.pluvId) && (r.fecha || '').startsWith(pref));
+    const porPluv = {};
+    recs.forEach(r => { porPluv[r.pluvId] = (porPluv[r.pluvId] || 0) + (Number(r.mm) || 0); });
+    const sumas = Object.values(porPluv);
+    const total = sumas.length ? sumas.reduce((a, b) => a + b, 0) / sumas.length : 0;
+    const dias = new Set(recs.filter(r => r.mm > 0).map(r => r.fecha)).size;
+    const max = recs.reduce((a, r) => Math.max(a, Number(r.mm) || 0), 0);
+    out.push({ total, dias, max, n: recs.length, prom: dias ? total / dias : 0 });
+  }
+  return out;
+}
+
+function _lluvChartSVG(series, anio) {
+  const W = 760, H = 280, L = 44, R = 12, T = 16, B = 34;
+  const iw = W - L - R, ih = H - T - B;
+  const maxV = Math.max(1, ...series.flatMap(s => s.meses.map(m => m.total)));
+  const paso = maxV <= 10 ? 2 : maxV <= 50 ? 10 : maxV <= 120 ? 20 : maxV <= 300 ? 50 : 100;
+  const top = Math.ceil(maxV / paso) * paso;
+  const y = v => T + ih - (v / top) * ih;
+  let g = '';
+  for (let v = 0; v <= top; v += paso) {
+    g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="#e3ece3" stroke-width="1"/>
+          <text x="${L - 6}" y="${y(v) + 4}" text-anchor="end" font-size="10" fill="#7a8f7a">${v}</text>`;
+  }
+  const gw = iw / 12, bw = Math.min(28, (gw - 8) / series.length);
+  let bars = '';
+  for (let m = 0; m < 12; m++) {
+    const x0 = L + m * gw + (gw - bw * series.length) / 2;
+    series.forEach((s, i) => {
+      const v = s.meses[m].total, h = (v / top) * ih;
+      bars += `<g style="cursor:pointer" onclick="setLluvF('mes','${m + 1}')">
+        <title>${_MESES_ES[m]} ${anio} · ${s.nombre}: ${v.toFixed(1)} mm</title>
+        <rect x="${x0 + i * bw}" y="${y(v)}" width="${bw - 2}" height="${Math.max(h, v > 0 ? 1 : 0)}" rx="3" fill="${s.color}"/></g>`;
+      if (series.length === 1 && v > 0)
+        bars += `<text x="${x0 + bw / 2 - 1}" y="${y(v) - 4}" text-anchor="middle" font-size="10" fill="#355">${v.toFixed(0)}</text>`;
+    });
+    bars += `<text x="${L + m * gw + gw / 2}" y="${H - 12}" text-anchor="middle" font-size="11" fill="#5b705b">${_MESES_CORTO[m]}</text>`;
+  }
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;max-height:300px" role="img" aria-label="Lluvia mensual ${anio}">
+    <text x="8" y="12" font-size="10" fill="#7a8f7a">mm</text>${g}${bars}</svg>`;
+}
+
+function renderLluviasAnalisis() {
+  const el = document.getElementById('lluv-analisis');
+  if (!el) return;
+  const uc = getUserCenters();
+  const centers = CENTERS_DATA.filter(c => uc.includes(c.id));
+  if (_lluvF.center === null) _lluvF.center = centers.length === 1 ? centers[0].id : 'all';
+  if (_lluvF.center !== 'all' && !centers.find(c => c.id === _lluvF.center)) _lluvF.center = 'all';
+
+  const gaugesAcc = PLUVIOMETROS.filter(p => uc.includes(p.center));
+  const gaugesCen = gaugesAcc.filter(p => _lluvF.center === 'all' || p.center === _lluvF.center);
+  if (_lluvF.pluv !== 'all' && !gaugesCen.find(p => p.id === _lluvF.pluv)) _lluvF.pluv = 'all';
+  const gaugesSel = gaugesCen.filter(p => _lluvF.pluv === 'all' || p.id === _lluvF.pluv);
+  const ids = new Set(gaugesSel.map(p => p.id));
+
+  const regs = LLUVIA_REGISTROS.filter(r => ids.has(r.pluvId));
+  const anioHoy = new Date().getFullYear();
+  const anios = [...new Set([anioHoy, ...regs.map(r => parseInt((r.fecha || '').slice(0, 4))).filter(Boolean)])].sort((a, b) => b - a);
+  if (!_lluvF.anio || !anios.includes(_lluvF.anio)) {
+    const conDatos = regs.map(r => parseInt((r.fecha || '').slice(0, 4))).filter(Boolean);
+    _lluvF.anio = conDatos.length ? Math.max(...conDatos) : anioHoy;
+  }
+  const anio = _lluvF.anio;
+
+  // Series del gráfico: un center por serie cuando se ven todos
+  let series;
+  if (_lluvF.center === 'all' && centers.length > 1) {
+    series = centers.map((c, i) => ({
+      nombre: c.nombre, color: _LLUV_COLORES[i % _LLUV_COLORES.length],
+      meses: _lluvMeses(new Set(gaugesSel.filter(p => p.center === c.id).map(p => p.id)), anio),
+    }));
+  } else {
+    const nom = _lluvF.pluv !== 'all' ? (gaugesSel[0]?.nombre || '') : (centers.find(c => c.id === _lluvF.center)?.nombre || 'Total');
+    series = [{ nombre: nom, color: _LLUV_COLORES[0], meses: _lluvMeses(ids, anio) }];
+  }
+  const comb = _lluvMeses(ids, anio);            // estadística del conjunto seleccionado
+  const sumaCenters = series.length > 1 ? series.map(s => s.meses.map(m => m.total)) : null;
+  const totalAnio = series.length > 1
+    ? series.map(s => s.meses.reduce((a, m) => a + m.total, 0))
+    : [comb.reduce((a, m) => a + m.total, 0)];
+  const diasAnio = comb.reduce((a, m) => a + m.dias, 0);
+  const maxAnio = Math.max(0, ...comb.map(m => m.max));
+  const mesTop = series.length === 1
+    ? comb.reduce((b, m, i) => (m.total > comb[b].total ? i : b), 0) : -1;
+
+  const pill = (activo, onclick, txt) =>
+    `<button class="btn bs ${activo ? 'bp' : 'bo'}" onclick="${onclick}">${txt}</button>`;
+  const mesSel = _lluvF.mes;
+
+  // Historial filtrado
+  let hist = regs.filter(r => (r.fecha || '').startsWith(String(anio)));
+  if (mesSel !== 'all') hist = hist.filter(r => parseInt(r.fecha.slice(5, 7)) === parseInt(mesSel));
+  hist.sort((a, b) => b.fecha.localeCompare(a.fecha));
+  const LIM = 60, histVis = hist.slice(0, LIM);
+
+  const kpi = (t, v, s) => `<div class="card card-pad" style="flex:1;min-width:130px;">
+    <div style="font-size:11px;color:var(--tl);">${t}</div>
+    <div style="font-size:22px;font-weight:700;color:var(--sky);line-height:1.3;">${v}</div>
+    <div style="font-size:10px;color:var(--tl);">${s || '&nbsp;'}</div></div>`;
+
+  el.innerHTML = `
+    <!-- FILTROS -->
+    <div class="card card-pad" style="margin-bottom:16px;display:flex;flex-wrap:wrap;gap:12px;align-items:center;">
+      <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center;">
+        <span style="font-size:11px;font-weight:600;color:var(--tl);">Center:</span>
+        ${centers.length > 1 ? pill(_lluvF.center === 'all', `setLluvF('center','all')`, 'Todos') : ''}
+        ${centers.map(c => pill(_lluvF.center === c.id, `setLluvF('center','${c.id}')`, _escAttr(c.nombre))).join('')}
+      </div>
+      ${_lluvF.center !== 'all' && gaugesCen.length > 1 ? `
+      <div style="display:flex;gap:6px;align-items:center;">
+        <span style="font-size:11px;font-weight:600;color:var(--tl);">Pluviómetro:</span>
+        <select class="fi" style="width:auto;padding:5px 8px;" onchange="setLluvF('pluv',this.value)">
+          <option value="all">Todos</option>
+          ${gaugesCen.map(p => `<option value="${p.id}" ${_lluvF.pluv === p.id ? 'selected' : ''}>${_escAttr(p.nombre)}</option>`).join('')}
+        </select>
+      </div>` : ''}
+      <div style="display:flex;gap:6px;align-items:center;">
+        <span style="font-size:11px;font-weight:600;color:var(--tl);">Año:</span>
+        <select class="fi" style="width:auto;padding:5px 8px;" onchange="setLluvF('anio',parseInt(this.value))">
+          ${anios.map(a => `<option value="${a}" ${a === anio ? 'selected' : ''}>${a}</option>`).join('')}
+        </select>
+      </div>
+      <div style="display:flex;gap:6px;align-items:center;">
+        <span style="font-size:11px;font-weight:600;color:var(--tl);">Mes (historial):</span>
+        <select class="fi" style="width:auto;padding:5px 8px;" onchange="setLluvF('mes',this.value)">
+          <option value="all">Todo el año</option>
+          ${_MESES_ES.map((n, i) => `<option value="${i + 1}" ${String(mesSel) === String(i + 1) ? 'selected' : ''}>${n}</option>`).join('')}
+        </select>
+      </div>
+    </div>
+
+    <!-- RESUMEN -->
+    <div class="sh"><div class="sh-t" style="font-size:16px;">Estadísticas ${anio}</div>
+      <div class="sh-d">${ids.size} pluviómetro${ids.size === 1 ? '' : 's'}${ids.size > 1 ? ' · el total mensual es el promedio entre pluviómetros' : ''}</div></div>
+    <div style="display:flex;gap:10px;flex-wrap:wrap;margin-bottom:14px;">
+      ${series.length > 1
+        ? series.map((s, i) => kpi('Total ' + _escAttr(s.nombre), totalAnio[i].toFixed(0) + ' mm', 'acumulado ' + anio)).join('')
+        : kpi('Total del año', totalAnio[0].toFixed(0) + ' mm', 'acumulado ' + anio)}
+      ${kpi('Días con lluvia', diasAnio, 'en ' + anio)}
+      ${kpi('Lectura máxima', maxAnio ? maxAnio + ' mm' : '—', 'una sola lectura')}
+      ${mesTop >= 0 && comb[mesTop].total > 0 ? kpi('Mes más lluvioso', _MESES_ES[mesTop], comb[mesTop].total.toFixed(0) + ' mm') : ''}
+    </div>
+
+    <div class="card card-pad" style="margin-bottom:14px;">
+      <div style="display:flex;justify-content:space-between;flex-wrap:wrap;gap:8px;margin-bottom:6px;">
+        <div style="font-weight:600;font-size:13px;">Lluvia mensual (mm)</div>
+        ${series.length > 1 ? `<div style="display:flex;gap:12px;font-size:11px;">${series.map(s =>
+          `<span><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:${s.color};margin-right:4px;"></span>${_escAttr(s.nombre)}</span>`).join('')}</div>` : ''}
+      </div>
+      ${regs.some(r => (r.fecha || '').startsWith(String(anio)))
+        ? _lluvChartSVG(series, anio)
+        : `<div style="padding:30px;text-align:center;color:var(--tl);">Sin registros de lluvia en ${anio} para esta selección.</div>`}
+      <div style="font-size:10px;color:var(--tl);margin-top:4px;">Tocá una barra para ver el historial de ese mes.</div>
+    </div>
+
+    <div class="card" style="margin-bottom:20px;overflow-x:auto;">
+      <table>
+        <thead><tr><th>Mes</th>
+          ${series.length > 1 ? series.map(s => `<th>${_escAttr(s.nombre)} (mm)</th>`).join('') : '<th>Total (mm)</th>'}
+          <th>Días con lluvia</th><th>Lectura máx. (mm)</th><th>Promedio por día de lluvia</th></tr></thead>
+        <tbody>
+          ${_MESES_ES.map((n, m) => `<tr style="cursor:pointer;${String(mesSel) === String(m + 1) ? 'background:var(--gl);' : ''}" onclick="setLluvF('mes','${m + 1}')">
+            <td><strong>${n}</strong></td>
+            ${series.map(s => `<td>${s.meses[m].total ? '<strong style="color:var(--sky);">' + s.meses[m].total.toFixed(1) + '</strong>' : '—'}</td>`).join('')}
+            <td>${comb[m].dias || '—'}</td>
+            <td>${comb[m].max || '—'}</td>
+            <td>${comb[m].dias ? (comb[m].total / comb[m].dias).toFixed(1) : '—'}</td></tr>`).join('')}
+          <tr style="background:var(--gp);font-weight:700;"><td>Total ${anio}</td>
+            ${totalAnio.map(t => `<td>${t.toFixed(1)}</td>`).join('')}
+            <td>${diasAnio}</td><td>${maxAnio || '—'}</td><td>${diasAnio ? (comb.reduce((a, m) => a + m.total, 0) / diasAnio).toFixed(1) : '—'}</td></tr>
+        </tbody>
+      </table>
+    </div>
+
+    <!-- PUNTOS DE MEDICIÓN -->
+    <div class="${centers.filter(c => _lluvF.center === 'all' || c.id === _lluvF.center).length === 1 ? '' : 'g2'}" style="margin-bottom:18px;">
+      ${centers.filter(c => _lluvF.center === 'all' || c.id === _lluvF.center).map(c => `
       <div>
-        <div class="sh"><div class="sh-t" style="font-size:16px;">${c.nombre} — ${PLUVIOMETROS.filter(p=>p.center===c.id&&p.activo).length} pluviómetros activos</div></div>
+        <div class="sh"><div class="sh-t" style="font-size:16px;">${_escAttr(c.nombre)} — ${PLUVIOMETROS.filter(p => p.center === c.id && p.activo).length} pluviómetros activos</div></div>
         <div class="card card-pad">
-          ${PLUVIOMETROS.filter(p=>p.center===c.id&&p.activo).map(p=>{
-            const recs = LLUVIA_REGISTROS.filter(r=>r.pluvId===p.id).sort((a,b)=>b.fecha.localeCompare(a.fecha));
+          ${PLUVIOMETROS.filter(p => p.center === c.id && p.activo).map(p => {
+            const recs = LLUVIA_REGISTROS.filter(r => r.pluvId === p.id).sort((a, b) => b.fecha.localeCompare(a.fecha));
             const last = recs[0];
             return `<div style="display:flex;align-items:center;gap:10px;padding:7px 0;border-bottom:1px solid #f0f7f0;">
-              <div style="width:10px;height:10px;border-radius:50%;background:${last?'var(--sky)':'#ccc'};flex-shrink:0;"></div>
-              <div style="flex:1;"><div style="font-weight:600;font-size:12px;">${p.nombre}</div><div style="font-size:10px;color:var(--tl);">${p.zona} · ${p.lat}, ${p.lng}</div></div>
-              <div style="text-align:right;font-size:12px;">${last?`<strong>${last.mm} mm</strong><div style="font-size:10px;color:var(--tl);">${last.fecha}</div>`:'<span style="color:#ccc;">Sin registro</span>'}</div>
+              <div style="width:10px;height:10px;border-radius:50%;background:${last ? 'var(--sky)' : '#ccc'};flex-shrink:0;"></div>
+              <div style="flex:1;"><div style="font-weight:600;font-size:12px;">${_escAttr(p.nombre)}</div><div style="font-size:10px;color:var(--tl);">${_escAttr(p.zona)} · ${p.lat}, ${p.lng}</div></div>
+              <div style="text-align:right;font-size:12px;">${last ? `<strong>${last.mm} mm</strong><div style="font-size:10px;color:var(--tl);">${last.fecha}</div>` : '<span style="color:#ccc;">Sin registro</span>'}</div>
             </div>`;
           }).join('')}
         </div>
@@ -1740,31 +1944,30 @@ function renderLluviasPage() {
     </div>
 
     <!-- HISTORIAL -->
-    <div class="sh"><div class="sh-t" style="font-size:16px;">Historial de registros</div></div>
-    <div class="card">
-      ${recent.length === 0
-        ? `<div style="padding:20px;text-align:center;color:var(--tl);">No hay registros de lluvia aún. Registrá la primera lectura arriba.</div>`
+    <div class="sh"><div class="sh-t" style="font-size:16px;">Historial de registros</div>
+      <div class="sh-d">${mesSel === 'all' ? 'Todo ' + anio : _MESES_ES[parseInt(mesSel) - 1] + ' ' + anio} · ${hist.length} registro${hist.length === 1 ? '' : 's'}${hist.length > LIM ? ' (se muestran los ' + LIM + ' más recientes)' : ''}</div></div>
+    <div class="card" style="overflow-x:auto;">
+      ${histVis.length === 0
+        ? `<div style="padding:20px;text-align:center;color:var(--tl);">No hay registros para esta selección.</div>`
         : `<table>
             <thead><tr><th>Fecha</th><th>Pluviómetro</th><th>Center</th><th>Zona</th><th>Precipitación</th><th>Técnico</th><th>Obs.</th><th></th></tr></thead>
             <tbody>
-              ${recent.map(r=>{
-                const p = PLUVIOMETROS.find(x=>x.id===r.pluvId)||{nombre:'—',center:'—',zona:'—'};
+              ${histVis.map(r => {
+                const p = PLUVIOMETROS.find(x => x.id === r.pluvId) || { nombre: '—', center: '—', zona: '—' };
                 return `<tr>
                   <td><strong>${r.fecha}</strong></td>
-                  <td>${p.nombre}</td>
-                  <td>${CENTERS_DATA.find(c=>c.id===p.center)?.nombre||p.center}</td>
-                  <td>${p.zona}</td>
+                  <td>${_escAttr(p.nombre)}</td>
+                  <td>${_escAttr(CENTERS_DATA.find(c => c.id === p.center)?.nombre || p.center)}</td>
+                  <td>${_escAttr(p.zona)}</td>
                   <td><strong style="color:var(--sky);">${r.mm} mm</strong></td>
-                  <td>${r.tecnico}</td>
-                  <td style="font-size:11px;color:var(--tl);">${r.obs||'—'}</td>
-                  <td><button class="btn bd2 bs" onclick="LLUVIA_REGISTROS=LLUVIA_REGISTROS.filter(x=>x.id!=='${r.id}');renderLluviasPage();toast('Registro eliminado')">✕</button></td>
+                  <td>${_escAttr(r.tecnico || '')}</td>
+                  <td style="font-size:11px;color:var(--tl);">${_escAttr(r.obs || '—')}</td>
+                  <td><button class="btn bd2 bs" onclick="eliminarLluvia('${r.id}')">✕</button></td>
                 </tr>`;
               }).join('')}
             </tbody>
           </table>`}
     </div>`;
-  // Populate técnico dropdown after render
-  populateTecSelect('lluv-tec', _ucLluv.length === 1 ? _ucLluv[0] : '', currentUser ? currentUser.nombre : '');
 }
 
 function saveRainRecord() {
@@ -1777,7 +1980,7 @@ function saveRainRecord() {
   LLUVIA_REGISTROS.push({ id: 'r'+Date.now(), pluvId, fecha, mm, tecnico, obs });
   document.getElementById('lluv-mm').value = '';
   document.getElementById('lluv-obs').value = '';
-  renderLluviasPage();
+  renderLluviasAnalisis();
   guardarDatos();
   toast('✓ Registro de lluvia guardado');
 }
