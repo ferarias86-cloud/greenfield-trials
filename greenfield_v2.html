@@ -645,6 +645,7 @@ textarea.fi{resize:vertical;min-height:65px;}
           <div style="padding:14px 16px;display:flex;gap:10px;flex-wrap:wrap;align-items:center;">
             <button class="btn bo" onclick="exportarDatos()">📤 Exportar JSON</button>
             <button class="btn bo" onclick="document.getElementById('import-file').click()">📥 Importar JSON</button>
+            <button class="btn bo" onclick="optimizarFotosExistentes()" title="Reduce el tamaño de las fotos ya guardadas para ahorrar datos">🖼 Optimizar fotos</button>
             <input type="file" id="import-file" accept=".json" style="display:none" onchange="importarDatos(this)">
           </div>
         </div>
@@ -4557,17 +4558,16 @@ function agregarFotosEval(evalKey, input) {
   if (!PARC_DATA[evalKey].fotos) PARC_DATA[evalKey].fotos = [];
   let pending = files.length;
   files.forEach(file => {
-    const reader = new FileReader();
-    reader.onload = e => {
-      PARC_DATA[evalKey].fotos.push(e.target.result);
+    _comprimirImagen(file).then(dataUrl => {
+      if (!dataUrl) return;
+      PARC_DATA[evalKey].fotos.push(dataUrl);
       pending--;
       if (!pending) {
         guardarDatos();
         actualizarThumbsFotos(evalKey);
         toast(`✓ ${files.length} foto${files.length>1?'s':''} agregada${files.length>1?'s':''}`);
       }
-    };
-    reader.readAsDataURL(file);
+    });
   });
   input.value = '';
 }
@@ -4581,9 +4581,9 @@ function agregarFotosVar(evalKey, varNom, input) {
   let pending = files.length;
   const thumbId = 'eval-fotos-var-' + varNom.replace(/[^a-z0-9]/gi,'_');
   files.forEach(file => {
-    const reader = new FileReader();
-    reader.onload = e => {
-      PARC_DATA[evalKey][fotoKey].push(e.target.result);
+    _comprimirImagen(file).then(dataUrl => {
+      if (!dataUrl) return;
+      PARC_DATA[evalKey][fotoKey].push(dataUrl);
       pending--;
       if (!pending) {
         guardarDatos();
@@ -4595,8 +4595,7 @@ function agregarFotosVar(evalKey, varNom, input) {
         }
         toast(`✓ Foto${files.length>1?'s':''} de ${varNom} guardada${files.length>1?'s':''}`);
       }
-    };
-    reader.readAsDataURL(file);
+    });
   });
   input.value = '';
 }
@@ -9999,6 +9998,90 @@ function _sbHeaders(extra) {
   };
 }
 
+// ── Ahorro de datos con Supabase (egress) ─────────────────────────────────────
+// 1) Solo se sube lo que cambió.  2) Solo se baja lo que cambió desde la última vez.
+// 3) Las fotos se comprimen antes de guardarse.
+function _hash(str) {                     // cyrb53: huella corta de un texto
+  let h1 = 0xdeadbeef, h2 = 0x41c6ce57;
+  for (let i = 0; i < str.length; i++) {
+    const c = str.charCodeAt(i);
+    h1 = Math.imul(h1 ^ c, 2654435761); h2 = Math.imul(h2 ^ c, 1597334677);
+  }
+  h1 = Math.imul(h1 ^ (h1 >>> 16), 2246822507) ^ Math.imul(h2 ^ (h2 >>> 13), 3266489909);
+  h2 = Math.imul(h2 ^ (h2 >>> 16), 2246822507) ^ Math.imul(h1 ^ (h1 >>> 13), 3266489909);
+  return (4294967296 * (2097151 & h2) + (h1 >>> 0)).toString(36);
+}
+const _UP_KEY = 'gf_up_snap_v1', _PULL_KEY = 'gf_pull_v1';
+function _lsGet(k) { try { return JSON.parse(localStorage.getItem(k) || '{}'); } catch (e) { return {}; } }
+function _lsSet(k, v) { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) {} }
+function _deltaQS(t) {                    // pide solo filas nuevas (con 10 min de margen por relojes)
+  const ts = _lsGet(_PULL_KEY)[t];
+  return ts ? '&updated_at=gt.' + encodeURIComponent(new Date(Date.parse(ts) - 600000).toISOString()) : '';
+}
+function _pullMarca(t, rows) {
+  const mx = rows.reduce((m, r) => (r.updated_at && r.updated_at > m ? r.updated_at : m), '');
+  if (!mx) return;
+  const p = _lsGet(_PULL_KEY); if (!p[t] || mx > p[t]) { p[t] = mx; _lsSet(_PULL_KEY, p); }
+}
+async function _sbUpsertOk(table, rows) {
+  try {
+    const r = await fetch(`${SB_URL}/rest/v1/${table}`, {
+      method: 'POST',
+      headers: _sbHeaders({ 'Prefer': 'resolution=merge-duplicates,return=minimal' }),
+      body: JSON.stringify(rows),
+    });
+    if (!r.ok) console.warn(`sbUpsert ${table} error:`, await r.text());
+    return r.ok;
+  } catch (e) { console.warn('sbUpsert error:', e); return false; }
+}
+
+// Comprime una foto: lado mayor 1280 px, JPEG calidad 0.72 (≈100–250 KB en vez de varios MB)
+function _comprimirImagen(fileOrUrl, maxPx = 1280, q = 0.72) {
+  return new Promise(resolve => {
+    const fin = (src, revocar) => {
+      const img = new Image();
+      img.onload = () => {
+        try {
+          const esc = Math.min(1, maxPx / Math.max(img.width, img.height));
+          const c = document.createElement('canvas');
+          c.width = Math.round(img.width * esc); c.height = Math.round(img.height * esc);
+          const ctx = c.getContext('2d'); ctx.fillStyle = '#fff'; ctx.fillRect(0, 0, c.width, c.height);
+          ctx.drawImage(img, 0, 0, c.width, c.height);
+          if (revocar) URL.revokeObjectURL(src);
+          resolve(c.toDataURL('image/jpeg', q));
+        } catch (e) { resolve(typeof fileOrUrl === 'string' ? fileOrUrl : null); }
+      };
+      img.onerror = () => resolve(typeof fileOrUrl === 'string' ? fileOrUrl : null);
+      img.src = src;
+    };
+    if (typeof fileOrUrl === 'string') fin(fileOrUrl, false);
+    else fin(URL.createObjectURL(fileOrUrl), true);
+  });
+}
+
+// Reduce las fotos que ya estaban guardadas (una sola vez; después se sube lo comprimido)
+async function optimizarFotosExistentes() {
+  const grandes = [];
+  Object.entries(PARC_DATA).forEach(([k, d]) => {
+    if (!d || typeof d !== 'object') return;
+    Object.entries(d).forEach(([campo, v]) => {
+      if (Array.isArray(v)) v.forEach((x, i) => { if (typeof x === 'string' && x.startsWith('data:image') && x.length > 300000) grandes.push([k, campo, i]); });
+    });
+  });
+  if (!grandes.length) { toast('✓ No hay fotos grandes para optimizar'); return; }
+  if (!confirm(`Se comprimirán ${grandes.length} fotos grandes. La calidad sigue siendo buena para ver en pantalla. ¿Continuar?`)) return;
+  let antes = 0, despues = 0, n = 0;
+  for (const [k, campo, i] of grandes) {
+    const orig = PARC_DATA[k][campo][i];
+    const nuevo = await _comprimirImagen(orig);
+    if (nuevo && nuevo.length < orig.length) { PARC_DATA[k][campo][i] = nuevo; antes += orig.length; despues += nuevo.length; n++; }
+    if (n % 5 === 0) toast(`Optimizando fotos… ${n}/${grandes.length}`);
+  }
+  guardarDatos();
+  toast(`✓ ${n} fotos optimizadas: ahorro de ${((antes - despues) / 1048576).toFixed(1)} MB`);
+  try { actualizarInfoAlmacenamiento?.(); } catch (e) {}
+}
+
 async function sbUpsert(table, data) {
   try {
     const r = await fetch(`${SB_URL}/rest/v1/${table}`, {
@@ -10097,33 +10180,33 @@ async function sbCreateAuthUser(email, password, nombre, rol, centers) {
 // ── Sincronizar con Supabase (async, no bloquea UI) ──────────────────────────
 async function sincronizarSupabase(data) {
   try {
-    // protocolos
-    const protosRows = (data.PROTOS||[]).map(p => ({ id: p.id, data: p, updated_at: new Date().toISOString() }));
-    if (protosRows.length > 0) await sbUpsert('protocolos', protosRows);
+    const snapAll = _lsGet(_UP_KEY);
+    const now = new Date().toISOString();
+    // Sube solo las filas que cambiaron desde la última vez que se subieron
+    const subir = async (tabla, items, mkRow, trozo) => {
+      const snap = snapAll[tabla] || (snapAll[tabla] = {});
+      const cambiadas = items.filter(it => snap[it.key] !== it.h);
+      for (let i = 0; i < cambiadas.length; i += trozo) {
+        const lote = cambiadas.slice(i, i + trozo);
+        if (!(await _sbUpsertOk(tabla, lote.map(it => mkRow(it))))) return;
+        lote.forEach(it => { snap[it.key] = it.h; });
+      }
+    };
+    const itm = (key, val) => ({ key, val, h: _hash(JSON.stringify(val)) });
 
-    // catalogo
-    const catRows = (data.CATALOGO||[]).map(p => ({ id: p.id||p.nombre, data: p, updated_at: new Date().toISOString() }));
-    if (catRows.length > 0) await sbUpsert('catalogo', catRows);
+    await subir('protocolos', (data.PROTOS || []).map(p => itm(p.id, p)),
+      it => ({ id: it.key, data: it.val, updated_at: now }), 50);
+    await subir('catalogo', (data.CATALOGO || []).map(p => itm(p.id || p.nombre, p)),
+      it => ({ id: it.key, data: it.val, updated_at: now }), 100);
+    await subir('eval_state', Object.entries(data.EVAL_STATE || {}).map(([k, v]) => itm(k, !!v)),
+      it => ({ eval_key: it.key, proto_id: it.key.split('-')[0] || 'unknown', done: it.val, updated_at: now }), 200);
+    await subir('parc_data', Object.entries(data.PARC_DATA || {}).map(([k, v]) => itm(k, v)),
+      it => ({ eval_key: it.key, proto_id: it.key.split('-')[0] || 'unknown', data: it.val, updated_at: now }), 10);
+    await subir('bloques_proto', Object.entries(data.BLOQUES_SEED || {}).map(([pid, bl]) => itm(pid, bl)),
+      it => ({ proto_id: it.key, bloques: it.val, updated_at: now }), 50);
 
-    // eval_state — una fila por clave
-    const esRows = Object.entries(data.EVAL_STATE||{}).map(([k,v]) => ({
-      eval_key: k, proto_id: k.split('-')[0]||'unknown', done: !!v, updated_at: new Date().toISOString()
-    }));
-    if (esRows.length > 0) await sbUpsert('eval_state', esRows);
-
-    // parc_data — una fila por clave
-    const pdRows = Object.entries(data.PARC_DATA||{}).map(([k,v]) => ({
-      eval_key: k, proto_id: k.split('-')[0]||'unknown', data: v, updated_at: new Date().toISOString()
-    }));
-    if (pdRows.length > 0) await sbUpsert('parc_data', pdRows);
-
-    // bloques_proto (BLOQUES_SEED)
-    const bsRows = Object.entries(data.BLOQUES_SEED||{}).map(([pid,bl]) => ({
-      proto_id: pid, bloques: bl, updated_at: new Date().toISOString()
-    }));
-    if (bsRows.length > 0) await sbUpsert('bloques_proto', bsRows);
-
-  } catch(e) { console.warn('Error sincronizando con Supabase:', e); }
+    _lsSet(_UP_KEY, snapAll);
+  } catch (e) { console.warn('Error sincronizando con Supabase:', e); }
 }
 
 // ── Colecciones compartidas (una fila por registro) ───────────────────────────
@@ -10288,10 +10371,10 @@ async function cargarColecciones() {
   return alguna && cambio;
 }
 
-// Refresco al volver a la pestaña (máx. una vez por minuto)
+// Refresco al volver a la pestaña (máx. una vez cada 10 minutos)
 document.addEventListener('visibilitychange', async () => {
   if (document.visibilityState !== 'visible' || !_sbSessionToken) return;
-  if (Date.now() - _ultimaRefrescoCols < 60000) return;
+  if (Date.now() - _ultimaRefrescoCols < 600000) return;
   _ultimaRefrescoCols = Date.now();
   await cargarColecciones();
 });
@@ -10299,48 +10382,70 @@ document.addEventListener('visibilitychange', async () => {
 // ── Cargar desde Supabase ─────────────────────────────────────────────────────
 async function cargarDesdeSupabase() {
   try {
+    // Solo se descargan las filas cambiadas desde la última carga (la primera vez, todo)
+    const f = (t, sel) => sbSelect(t, 'select=' + sel + _deltaQS(t));
     const [protos, catalogo, evalState, parcData, bloquesSeed] = await Promise.all([
-      sbSelect('protocolos', 'select=id,data'),
-      sbSelect('catalogo', 'select=id,data'),
-      sbSelect('eval_state', 'select=eval_key,done'),
-      sbSelect('parc_data', 'select=eval_key,data'),
-      sbSelect('bloques_proto', 'select=proto_id,bloques'),
+      f('protocolos', 'id,data,updated_at'),
+      f('catalogo', 'id,data,updated_at'),
+      f('eval_state', 'eval_key,done,updated_at'),
+      f('parc_data', 'eval_key,data,updated_at'),
+      f('bloques_proto', 'proto_id,bloques,updated_at'),
     ]);
 
     let loaded = false;
+    const up = _lsGet(_UP_KEY);
+    // Una edición local aún no subida no se pisa con la copia de la base
+    const sucio = (t, key, local) => up[t] && up[t][key] !== undefined && up[t][key] !== _hash(JSON.stringify(local));
+    const marca = (t, key, val) => { (up[t] = up[t] || {})[key] = _hash(JSON.stringify(val)); };
 
     if (protos && protos.length > 0) {
-      PROTOS.splice(0, Infinity, ...protos.map(r => ({
-        ...r.data,
-        trats: (r.data.trats||[]).map((t,i) => ({
-          ...t,
-          label: (t.label === 'TC' ? 'T1' : t.label) || t.id || 'T'+(i+1),
-          id:    (t.id    === 'TC' ? 'T1' : t.id)    || 'T'+(i+1),
-        }))
-      })));
-      loaded = true;
+      protos.forEach(r => {
+        const p = {
+          ...r.data,
+          trats: (r.data.trats||[]).map((t,i) => ({
+            ...t,
+            label: (t.label === 'TC' ? 'T1' : t.label) || t.id || 'T'+(i+1),
+            id:    (t.id    === 'TC' ? 'T1' : t.id)    || 'T'+(i+1),
+          }))
+        };
+        const i = PROTOS.findIndex(x => x.id === r.id);
+        if (i >= 0 && sucio('protocolos', r.id, PROTOS[i])) return;
+        if (i >= 0) PROTOS[i] = p; else PROTOS.push(p);
+        marca('protocolos', r.id, p);
+      });
+      _pullMarca('protocolos', protos); loaded = true;
     }
 
     if (catalogo && catalogo.length > 0) {
-      CATALOGO.splice(0, Infinity, ...catalogo.map(r => r.data));
-      loaded = true;
+      catalogo.forEach(r => {
+        const i = CATALOGO.findIndex(x => (x.id || x.nombre) === r.id);
+        if (i >= 0 && sucio('catalogo', r.id, CATALOGO[i])) return;
+        if (i >= 0) CATALOGO[i] = r.data; else CATALOGO.push(r.data);
+        marca('catalogo', r.id, r.data);
+      });
+      _pullMarca('catalogo', catalogo); loaded = true;
     }
 
     if (evalState && evalState.length > 0) {
-      evalState.forEach(r => { EVAL_STATE[r.eval_key] = r.done; });
-      loaded = true;
+      evalState.forEach(r => { EVAL_STATE[r.eval_key] = r.done; marca('eval_state', r.eval_key, !!r.done); });
+      _pullMarca('eval_state', evalState); loaded = true;
     }
 
     if (parcData && parcData.length > 0) {
-      parcData.forEach(r => { PARC_DATA[r.eval_key] = r.data; });
-      loaded = true;
+      parcData.forEach(r => {
+        if (PARC_DATA[r.eval_key] && sucio('parc_data', r.eval_key, PARC_DATA[r.eval_key])) return;
+        PARC_DATA[r.eval_key] = r.data;
+        marca('parc_data', r.eval_key, r.data);
+      });
+      _pullMarca('parc_data', parcData); loaded = true;
     }
 
     if (bloquesSeed && bloquesSeed.length > 0) {
-      bloquesSeed.forEach(r => { BLOQUES_SEED[r.proto_id] = r.bloques; });
-      loaded = true;
+      bloquesSeed.forEach(r => { BLOQUES_SEED[r.proto_id] = r.bloques; marca('bloques_proto', r.proto_id, r.bloques); });
+      _pullMarca('bloques_proto', bloquesSeed); loaded = true;
     }
 
+    _lsSet(_UP_KEY, up);
     return loaded;
   } catch(e) { console.warn('Error cargando desde Supabase:', e); return false; }
 }
