@@ -2,7 +2,7 @@
 <html lang="es">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Greenfield Trials</title>
 <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=DM+Sans:opsz,wght@9..40,400;9..40,500;9..40,600&display=swap" rel="stylesheet">
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.min.js"></script>
@@ -310,6 +310,133 @@ textarea.fi{resize:vertical;min-height:65px;}
   /* Grid de stats: 2 columnas */
   .stats-grid{grid-template-columns:1fr 1fr !important;}
 }
+
+/* ==================== MÓVIL COMPLETO (v2) ==================== */
+:root{--safe-b:env(safe-area-inset-bottom,0px);--safe-t:env(safe-area-inset-top,0px);}
+@media(max-width:1024px){
+  .g4{grid-template-columns:1fr 1fr !important;}
+  .g5{grid-template-columns:1fr 1fr !important;}
+  .dp{width:min(440px,92vw);}
+}
+@media(max-width:768px){
+  html,body{max-width:100vw;overflow-x:hidden;-webkit-text-size-adjust:100%;}
+  body{padding-bottom:var(--safe-b);}
+  .main,.cnt,.pg,.pg>*{min-width:0;max-width:100%;}
+  .main{width:100%;}
+  .cnt{padding:14px 12px 28px;}
+
+  /* Barra superior */
+  .topbar{padding:0 8px 0 4px;gap:6px;min-height:52px;padding-top:var(--safe-t);}
+  .tb-title{flex:1;min-width:0;font-size:15px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;}
+  .topbar>div:last-child{gap:6px !important;min-width:0;}
+  #camp-select{max-width:132px;font-size:12px !important;min-height:36px;}
+  #camp-badge{display:none;}
+  .bc{display:none;}
+  .mob-menu-btn{width:44px;height:44px;font-size:22px;}
+
+  /* Menú lateral */
+  .sb{width:86vw;max-width:300px;padding-bottom:calc(16px + var(--safe-b));}
+  .ni{min-height:46px;font-size:14px;}
+
+  /* Rejillas */
+  .g2,.g3,.g4,.g5{grid-template-columns:1fr !important;gap:12px;}
+  .stats{grid-template-columns:repeat(2,minmax(0,1fr)) !important;gap:10px;}
+  .stat{padding:12px 12px;}
+  [style*="grid-template-columns:1fr 1fr 1fr"],
+  [style*="grid-template-columns:repeat(3,1fr)"],
+  [style*="grid-template-columns:repeat(4,1fr)"]{grid-template-columns:repeat(auto-fit,minmax(min(100%,130px),1fr)) !important;}
+  [style*="grid-template-columns:repeat("]:not([style*=") 1fr"]):not([style*="auto-"]){grid-template-columns:repeat(auto-fit,minmax(min(100%,110px),1fr)) !important;}
+  [style*="grid-template-columns:auto 1fr 1fr auto"]{grid-template-columns:1fr !important;}
+  [style*="grid-template-columns:2fr"],[style*="grid-template-columns:2.2fr"]{grid-template-columns:1fr 1fr !important;}
+  [style*="grid-template-columns:2fr"]>:first-child,[style*="grid-template-columns:2.2fr"]>:first-child{grid-column:1/-1;}
+  .hide-sm{display:none !important;}
+  .prod-grid{grid-template-columns:1fr 1fr !important;}
+  .prod-grid>:first-child{grid-column:1/-1;}
+  .proto-grid{grid-template-columns:1fr 1fr !important;gap:10px !important;padding:12px !important;}
+  .proto-grid>:first-child{grid-column:1/-1;}
+  .proto-grid>:nth-child(4){grid-column:1/-1;}
+  .proto-grid>:last-child{grid-column:1/-1;flex-direction:row !important;}
+  .proto-grid>:last-child .btn{flex:1;justify-content:center;}
+
+  /* Encabezados de sección y grupos de botones */
+  .sh{flex-direction:column;align-items:stretch;gap:10px;}
+  .sh>div[style*="flex-wrap"]{display:grid !important;grid-template-columns:1fr 1fr;gap:8px !important;width:100%;}
+  .sh>div[style*="flex-wrap"] .btn,.sh>div[style*="flex-wrap"] .pill{width:100%;justify-content:center;text-align:center;}
+  .sh-t{font-size:17px;}
+  .btn{min-height:42px;}
+  .btn.bs{min-height:38px;}
+
+  /* Tarjetas y tablas */
+  .card{overflow-x:auto;-webkit-overflow-scrolling:touch;}
+  .card-pad{padding:12px;}
+  table{min-width:480px;}
+  th,td{padding:9px 10px;}
+
+  /* Formularios (16px evita el zoom automático de iOS) */
+  input:not([type=checkbox]):not([type=radio]),select,textarea,.fi{font-size:16px !important;min-height:44px;}
+  input[type=checkbox],input[type=radio]{width:20px;height:20px;}
+  .fg{grid-template-columns:1fr !important;}
+
+  /* Ventanas emergentes: pantalla completa tipo hoja */
+  .mo{align-items:flex-end;}
+  .mb{width:100vw !important;max-width:100vw !important;max-height:94dvh;border-radius:16px 16px 0 0;}
+  .mh{padding:14px 16px;}
+  .mbody{padding:14px 16px;-webkit-overflow-scrolling:touch;}
+  .mf{padding:12px 16px calc(12px + var(--safe-b));flex-wrap:wrap;}
+  .mf .btn{flex:1 1 40%;justify-content:center;}
+  .mc{font-size:22px;padding:6px 10px;}
+  .dp{width:100vw !important;}
+
+  /* Configuración: menú horizontal arriba */
+  .cfg{flex-direction:column;margin:-14px -12px;height:auto;overflow:visible;}
+  .cfg-sb{width:100%;max-height:none;display:flex;gap:6px;overflow-x:auto;overflow-y:hidden;padding:8px 10px;border-right:none;border-bottom:1px solid var(--bd);-webkit-overflow-scrolling:touch;position:sticky;top:52px;z-index:20;background:#fff;}
+  .cfg-sec{display:none;}
+  .cfg-ni{width:auto;flex:0 0 auto;white-space:nowrap;padding:9px 13px;font-size:13px;border:1px solid var(--bd);}
+  .cfg-cnt{max-height:none;overflow:visible;padding:14px 12px;}
+
+  /* Pasos del protocolo y pestañas con scroll */
+  .steps-nav,.tabs,.tab-bar{overflow-x:auto;-webkit-overflow-scrolling:touch;}
+  .croquis-campo{overflow-x:auto;padding-bottom:6px;-webkit-overflow-scrolling:touch;}
+  .bloque-col{min-width:76px;}
+
+
+  /* Listas de usuarios, variables y tablas con scroll */
+  .uc{flex-wrap:wrap;padding:12px;}
+  .uc>div[style*="flex:1"]{flex:1 1 calc(100% - 52px);min-width:0;}
+  .uc>.btn.bo{flex:1 1 0;justify-content:center;}
+  .uc>.btn.bd2{flex:0 0 56px;justify-content:center;}
+  .vgrid{grid-template-columns:1fr !important;}
+  .vi{min-width:0;flex-wrap:wrap;}
+  .vi-name{min-width:0;word-break:break-word;}
+  table[data-rt="0"] td:first-child,table[data-rt="0"] th:first-child,
+  .card table:not(.rt) td:first-child,.card table:not(.rt) th:first-child{position:sticky;left:0;z-index:1;background:#fff;box-shadow:2px 0 0 var(--bd);}
+  .card table:not(.rt) thead th:first-child{background:var(--gp);}
+
+  /* Toasts */
+  #toast,.toast{left:12px !important;right:12px !important;bottom:calc(16px + var(--safe-b)) !important;max-width:none !important;}
+}
+
+/* Tablas convertidas en tarjetas (solo celulares) */
+@media(max-width:640px){
+  table.rt{min-width:0 !important;display:block;width:100%;}
+  table.rt thead{display:none;}
+  table.rt tbody{display:block;}
+  table.rt tr{display:block;padding:10px 12px;border-bottom:1px solid var(--bd);}
+  table.rt tr:last-child{border-bottom:none;}
+  table.rt td{display:flex;justify-content:space-between;align-items:flex-start;gap:12px;border:none;padding:4px 0;text-align:right;white-space:normal;word-break:break-word;}
+  table.rt td::before{content:attr(data-label);flex:0 0 38%;max-width:42%;text-align:left;font-size:10px;font-weight:700;text-transform:uppercase;letter-spacing:.6px;color:var(--tl);padding-top:3px;}
+  table.rt td[data-label=""]::before{display:none;}
+  table.rt td:first-child{display:block;text-align:left;font-weight:700;font-size:14px;padding-bottom:6px;}
+  table.rt td:first-child::before{display:none;}
+  table.rt td:empty{display:none;}
+  table.rt td .btn{min-height:38px;}
+  table.rt td[data-empty]{display:none;}
+  table.rt.rt-lead td:first-child{display:inline-block;padding:0 8px 0 0;vertical-align:middle;}
+  table.rt.rt-lead td:nth-child(2){display:inline-block;vertical-align:middle;text-align:left;font-weight:700;font-size:14px;padding-bottom:6px;}
+  table.rt.rt-lead td:nth-child(2)::before{display:none;}
+  table.rt.rt-lead td:nth-child(2)+td{clear:both;}
+}
+
 @media(min-width:769px){
   .mob-menu-btn{display:none;}
   .sb-overlay{display:none !important;}
@@ -850,7 +977,7 @@ textarea.fi{resize:vertical;min-height:65px;}
         <button class="btn bo bs" onclick="addProductoAplicacion()">➕ Agregar producto</button>
       </div>
       <div style="background:var(--gp);border-radius:7px;padding:8px;margin-bottom:4px;min-height:40px;" id="aplic-productos-lista"></div>
-      <div style="display:grid;grid-template-columns:2fr 1.5fr 1fr 1fr 1fr auto;gap:6px;padding:0 2px 8px;margin-bottom:8px;">
+      <div class="hide-sm" style="display:grid;grid-template-columns:2fr 1.5fr 1fr 1fr 1fr auto;gap:6px;padding:0 2px 8px;margin-bottom:8px;">
         <span style="font-size:10px;color:var(--tl);text-transform:uppercase;">Nombre comercial</span>
         <span style="font-size:10px;color:var(--tl);text-transform:uppercase;">I.A. / Fórmula</span>
         <span style="font-size:10px;color:var(--tl);text-transform:uppercase;">Concentración</span>
@@ -1335,7 +1462,8 @@ const PAGE_TITLES = {
   evaluaciones:'Evaluaciones', parcelas:'Unidades experimentales / Croquis',
   lluvias:'Registro de lluvias',
   resultados:'Resultados', estadisticas:'Estadísticas',
-  informes:'Informes Finales', configuracion:'Configuración'
+  informes:'Informes Finales', configuracion:'Configuración',
+  'vision-global':'Vista global'
 };
 
 const BC_MAP = {
@@ -1544,7 +1672,7 @@ function makeProtoRow(p) {
 
   row.innerHTML = `
     <div style="width:4px;background:${accentColor};flex-shrink:0;"></div>
-    <div style="flex:1;padding:12px 16px;display:grid;grid-template-columns:2.2fr 0.8fr 0.8fr 1.4fr 1fr auto;align-items:center;gap:12px;">
+    <div class="proto-grid" style="flex:1;padding:12px 16px;display:grid;grid-template-columns:2.2fr 0.8fr 0.8fr 1.4fr 1fr auto;align-items:center;gap:12px;">
       <div>
         <div style="font-weight:700;font-size:13px;color:var(--gd);">${p.nombre}</div>
         <div style="display:flex;gap:5px;margin-top:4px;flex-wrap:wrap;align-items:center;">
@@ -1763,7 +1891,8 @@ function _lluvMeses(pluvIds, anio) {
 }
 
 function _lluvChartSVG(series, anio) {
-  const W = 760, H = 280, L = 44, R = 12, T = 16, B = 34;
+  const W = Math.max(300, Math.min(760, (document.getElementById('lluv-analisis')?.clientWidth || 760) - 28));
+  const chico = W < 480, H = chico ? 240 : 280, L = chico ? 34 : 44, R = 8, T = 16, B = 34;
   const iw = W - L - R, ih = H - T - B;
   const maxV = Math.max(1, ...series.flatMap(s => s.meses.map(m => m.total)));
   const paso = maxV <= 10 ? 2 : maxV <= 50 ? 10 : maxV <= 120 ? 20 : maxV <= 300 ? 50 : 100;
@@ -1774,7 +1903,7 @@ function _lluvChartSVG(series, anio) {
     g += `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" stroke="#e3ece3" stroke-width="1"/>
           <text x="${L - 6}" y="${y(v) + 4}" text-anchor="end" font-size="10" fill="#7a8f7a">${v}</text>`;
   }
-  const gw = iw / 12, bw = Math.min(28, (gw - 8) / series.length);
+  const gw = iw / 12, bw = Math.min(28, (gw - (chico ? 3 : 8)) / series.length);
   let bars = '';
   for (let m = 0; m < 12; m++) {
     const x0 = L + m * gw + (gw - bw * series.length) / 2;
@@ -1786,9 +1915,9 @@ function _lluvChartSVG(series, anio) {
       if (series.length === 1 && v > 0)
         bars += `<text x="${x0 + bw / 2 - 1}" y="${y(v) - 4}" text-anchor="middle" font-size="10" fill="#355">${v.toFixed(0)}</text>`;
     });
-    bars += `<text x="${L + m * gw + gw / 2}" y="${H - 12}" text-anchor="middle" font-size="11" fill="#5b705b">${_MESES_CORTO[m]}</text>`;
+    bars += `<text x="${L + m * gw + gw / 2}" y="${H - 12}" text-anchor="middle" font-size="${chico ? 9 : 11}" fill="#5b705b">${chico ? _MESES_CORTO[m][0] : _MESES_CORTO[m]}</text>`;
   }
-  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;max-height:300px" role="img" aria-label="Lluvia mensual ${anio}">
+  return `<svg viewBox="0 0 ${W} ${H}" style="width:100%;height:auto;max-height:300px;display:block" role="img" aria-label="Lluvia mensual ${anio}">
     <text x="8" y="12" font-size="10" fill="#7a8f7a">mm</text>${g}${bars}</svg>`;
 }
 
@@ -1907,7 +2036,7 @@ function renderLluviasAnalisis() {
     </div>
 
     <div class="card" style="margin-bottom:20px;overflow-x:auto;">
-      <table>
+      <table data-rt="0">
         <thead><tr><th>Mes</th>
           ${series.length > 1 ? series.map(s => `<th>${_escAttr(s.nombre)} (mm)</th>`).join('') : '<th>Total (mm)</th>'}
           <th>Días con lluvia</th><th>Lectura máx. (mm)</th><th>Promedio por día de lluvia</th></tr></thead>
@@ -3644,7 +3773,7 @@ function _renderBitProductosManejo() {
 function _renderBitProdRow(i, p, catOpts, tiposOpts) {
   const unidades = ['L/ha','mL/ha','kg/ha','g/ha','mL/100L','L/100L','g/100L']
     .map(u => `<option value="${u}"${p.unidad===u?' selected':''}>${u}</option>`).join('');
-  return `<div style="display:grid;grid-template-columns:2fr 1fr 1fr 1fr 1fr auto;gap:6px;align-items:center;
+  return `<div class="prod-grid" style="display:grid;grid-template-columns:2fr 1fr 1fr 1fr 1fr auto;gap:6px;align-items:center;
                       margin-bottom:6px;background:var(--gp);border-radius:7px;padding:8px;" id="bit-mp-row-${i}">
     <select class="fi" style="font-size:12px;" id="bit-mp-cat-${i}" onchange="_bitProdFromCat(${i},this.value)">
       <option value="">— catálogo —</option>${catOpts}
@@ -5369,7 +5498,7 @@ function renderDetalleProtocolo() {
               <td><strong>${v.nombre}</strong></td>
               <td style="font-size:11px;color:var(--tl);">${v.unidad}</td>
               <td><span style="background:var(--skyl);color:var(--sky);border-radius:5px;padding:2px 8px;font-size:11px;font-weight:600;">⏱ ${v.valor}</span></td>
-              <td style="font-size:12px;">${v.tecnico}</td>
+              <td style="font-size:12px;">${v.tecnico || p.tecnico || '—'}</td>
               <td style="font-size:11px;color:var(--tl);">${v.recordatorio}</td>
             </tr>`).join('')}
           </tbody></table>
@@ -5464,6 +5593,7 @@ function addProductoAplicacion() {
   const n = Date.now();
   const div = document.createElement('div');
   div.id = 'aprod-'+n;
+  div.className = 'prod-grid';
   div.style.cssText = 'display:grid;grid-template-columns:2fr 1.5fr 1fr 1fr 1fr auto;gap:6px;align-items:center;margin-bottom:6px;';
   div.innerHTML = `
     <input class="fi" placeholder="Nombre del producto" style="font-size:12px;">
@@ -7716,13 +7846,15 @@ function getCompletitudVar(proto, varNombre) {
   let conDato    = 0;
   bloques.forEach(bloque => {
     bloque.o.forEach(ti => {
-      ddsKeys.forEach(ddsKey => {
+      // Una parcela cuenta una sola vez, aunque la variable se mida en varios momentos (DDS)
+      const tiene = ddsKeys.some(ddsKey => {
         const d = PARC_DATA[proto.id + '-' + bloque.n + '-' + ti + '-' + ddsKey];
-        if (!d) return;
+        if (!d) return false;
         const prom = d.muestras?.[varNombre]?.promedio;
         const directo = d[varNombre];
-        if (prom != null || (directo != null && !isNaN(Number(directo)))) conDato++;
+        return prom != null || (directo != null && !isNaN(Number(directo)));
       });
+      if (tiene) conDato++;
     });
   });
   return { conDato, total };
@@ -10378,6 +10510,39 @@ document.addEventListener('visibilitychange', async () => {
   _ultimaRefrescoCols = Date.now();
   await cargarColecciones();
 });
+
+// ── Móvil: tablas simples → tarjetas (solo celulares; las numéricas siguen con scroll) ──
+function adaptarTablasMovil(root) {
+  try {
+    (root || document).querySelectorAll('table').forEach(t => {
+      if (t.dataset.rt === '1' || t.dataset.rt === '0') return;
+      const ths = [...t.querySelectorAll(':scope > thead th')];
+      const rows = [...t.querySelectorAll(':scope > tbody > tr')];
+      if (!ths.length || !rows.length) return;            // aún sin filas: se revisa en el próximo cambio
+      const n = ths.length;
+      if (n > 7) { t.dataset.rt = '0'; return; }
+      const simples = rows.every(r => r.children.length === n && ![...r.children].some(c => c.colSpan > 1));
+      if (!simples) { t.dataset.rt = '0'; return; }
+      const celdas = rows.flatMap(r => [...r.children].slice(1));
+      const nums = celdas.filter(c => /^[\s\-−+]*[\d.,]+\s*(%|mm|kg\/ha|ha)?\s*$/.test(c.textContent) || c.querySelector('input,select')).length;
+      if (celdas.length && nums / celdas.length > 0.5) { t.dataset.rt = '0'; return; }
+      const labels = ths.map(th => th.textContent.trim());
+      rows.forEach(r => [...r.children].forEach((c, i) => {
+        c.setAttribute('data-label', labels[i] || '');
+        if (i > 0 && /^[\s—–-]*$/.test(c.textContent) && !c.querySelector('button,input,select,a,svg,img')) c.setAttribute('data-empty', '1');
+      }));
+      if (!labels[0]) t.classList.add('rt-lead');       // 1ª columna decorativa (punto de color): el título es la 2ª
+      t.classList.add('rt'); t.dataset.rt = '1';
+    });
+  } catch (e) { console.warn('adaptarTablasMovil', e); }
+}
+(function () {
+  let tm = null;
+  const run = () => { clearTimeout(tm); tm = setTimeout(() => adaptarTablasMovil(document), 120); };
+  new MutationObserver(run).observe(document.body, { childList: true, subtree: true });
+  window.addEventListener('resize', run);
+  run();
+})();
 
 // ── Cargar desde Supabase ─────────────────────────────────────────────────────
 async function cargarDesdeSupabase() {

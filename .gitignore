@@ -1,2 +1,8 @@
 dev-login.local.js
 dev-seed.local.js
+
+# Respaldos de la base (datos privados, nunca al repo publico)
+respaldo-csv/
+respaldo*.sql
+respaldo*.json
+*.csv
